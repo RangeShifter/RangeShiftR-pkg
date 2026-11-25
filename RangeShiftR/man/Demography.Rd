@@ -92,7 +92,9 @@ If a standard deviation \code{FecSD} \eqn{\ge 0} is given, the Poisson distribut
 with the same expected value and standard deviation \code{FecSD}. The drawn value is truncated to an integer (rounded towards zero)
 and negative values are set to \eqn{0}. Note that, due to the truncation, the realised mean number of offspring is lower than the expected value
 (by approximately \eqn{0.5} unless \code{FecSD} is very small), while setting negative values to \eqn{0} increases it if \code{FecSD} is large relative to the expected value.
-With \code{FecSD = 0}, each reproducing female produces exactly the truncated expected number of offspring.
+With \code{FecSD = 0}, each reproducing female produces exactly the truncated expected number of offspring. In particular, a female produces no offspring
+whenever the expected value is below \eqn{1}, e.g. in non-structured populations at densities near or above the carrying capacity, where the
+density-dependent expected value drops below \eqn{1}. With non-overlapping generations the population then cannot persist at that density.
 Because \code{FecSD} does not scale with the expected value, truncation and setting negative values to \eqn{0} can noticeably alter the realised density regulation,
 so that equilibrium population sizes may differ from those obtained with the Poisson distribution.\cr
 Optionally, an upper limit \code{MaxOffspring} can be set for the number of offspring per female and reproductive event, for both distributions.
