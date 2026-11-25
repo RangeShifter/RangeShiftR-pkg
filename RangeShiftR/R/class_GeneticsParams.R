@@ -2194,8 +2194,15 @@ setMethod("show", "TraitsParams", function(object){
 #' \emph{f(\ifelse{html}{\out{F<sub>is</sub>}}{\eqn{F_is}})} the correlation between alleles within individuals relative to the sub-population and \emph{F(\ifelse{html}{\out{F<sub>it</sub>}}{\eqn{F_it}})} the correlation between alleles
 #' within individuals relative to the complete sampled population (see \insertCite{holsinger2009}{RangeShiftR} for an introduction). \cr
 #'
-#' While the methods are designed for diploid systems, it is possible to compute F-stats for haploid organisms – in this case,
-#' heterozygosity terms evaluate to zero. Reminder: in RangeShifter, asexual species are always haploid, and sexual organisms are always diploid!
+#' While the methods are designed for diploid systems, \ifelse{html}{\out{F<sub>st</sub>}}{\eqn{F_st}} can also be computed for haploid organisms. \ifelse{html}{\out{F<sub>is</sub>}}{\eqn{F_is}}, \ifelse{html}{\out{F<sub>it</sub>}}{\eqn{F_it}}
+#' and the observed heterozygosity are not defined for haploids (there are no heterozygotes) and are reported as \code{NA}. Reminder: in RangeShifter, asexual species are always haploid, and sexual organisms are always diploid! \cr
+#'
+#' Values that cannot be computed are reported as \code{NA} in all neutral genetics output files; a value of 0 is always a computed value
+#' (e.g. \ifelse{html}{\out{F<sub>st</sub>}}{\eqn{F_st}} = 0 for identical allele frequencies). This is the case for
+#' \ifelse{html}{\out{F<sub>st</sub>}}{\eqn{F_st}}, \ifelse{html}{\out{F<sub>is</sub>}}{\eqn{F_is}} and \ifelse{html}{\out{F<sub>it</sub>}}{\eqn{F_it}} at a monomorphic locus (or if all loci are monomorphic),
+#' for \ifelse{html}{\out{F<sub>st</sub>}}{\eqn{F_st}} and \ifelse{html}{\out{F<sub>it</sub>}}{\eqn{F_it}} if only one patch with sampled individuals exists (\ifelse{html}{\out{F<sub>is</sub>}}{\eqn{F_is}} is still computed),
+#' for all F-statistics if no individual or on average only one individual per patch was sampled, for pairwise \ifelse{html}{\out{F<sub>st</sub>}}{\eqn{F_st}} with a patch without sampled individuals,
+#' and for the mean number of alleles and of fixed alleles if no individual was sampled. \cr
 #'
 #' See the RangeShifter manual for more details on the calculation of these statistics. \cr
 #'
@@ -2212,8 +2219,8 @@ setMethod("show", "TraitsParams", function(object){
 #' 6.	\emph{\ifelse{html}{\out{F<sub>it</sub>}}{\eqn{F_it}}}, the value of \emph{\ifelse{html}{\out{F<sub>it</sub>}}{\eqn{F_it,l}}} for locus \emph{l} \cr
 #' 7.	Het, the sample-level observed heterozygosity (\emph{\ifelse{html}{\out{H<sub>o</sub>}}{\eqn{H_o}}}) for locus \eqn{l} \cr
 #' 8.	One column \emph{patch_<i>_het} for each patch \emph{i} in the sample, indicating \emph{\ifelse{html}{\out{H<sub>o</sub>}}{\eqn{H_o}}} for patch \emph{i} and locus \emph{l}.
-#' If patches have been sampled with the “random_occupied” option, then the patches number will not correspond to the sampled patches, instead ranging from 1 to the number
-#'  of patches sampled. This is because it is not known which patches will be sampled (and they may change) at the time of writing the headers.\cr
+#' With \code{PatchList = "all"} or \code{"random_occupied"} only occupied patches are sampled, and these may change between years and are not known when the headers are written.
+#' In this case there is one column for every patch of the landscape (including patch 0, the matrix), with \code{NA} for patches that were not sampled in that year.\cr
 #'
 #' \emph{Per-patch neutral genetics} \cr
 #'
