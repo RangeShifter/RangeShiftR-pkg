@@ -622,6 +622,13 @@ setValidity("RSparams", function(object) {
                 }
             # }
         }
+        else { # DispersalKernel: MaxSteps limits the number of kernel jumps of waiting individuals
+            if (!is.null(nrow(object@dispersal@Settlement@MaxSteps))){
+                if(nrow(object@dispersal@Settlement@MaxSteps) != rows ){
+                        msg <- c(msg, paste0("Settlement(): MaxSteps must have ", rows ," rows (with the current settings)!"))
+                }
+            }
+        }
 
         # if sexual model, check FindMate
         if (object@control@reproductn) {
@@ -677,6 +684,11 @@ setValidity("RSparams", function(object) {
         if(object@control@transfer){
             if(any(c(length(object@dispersal@Settlement@MinSteps) != 1, length(object@dispersal@Settlement@MaxSteps) != 1, length(object@dispersal@Settlement@MaxStepsYear) != 1, length(object@dispersal@Settlement@FindMate) != 1))){
                 msg <- c(msg, "MinSteps, MaxSteps, MaxStepsYear and FindMate must be a single value with the current settings.")
+            }
+        }
+        else { # DispersalKernel
+            if(length(object@dispersal@Settlement@MaxSteps) != 1){
+                msg <- c(msg, "MaxSteps must be a single value with the current settings.")
             }
         }
     }

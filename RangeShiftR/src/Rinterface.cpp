@@ -3034,6 +3034,10 @@ int ReadSettlementR(Rcpp::S4 ParMaster)
 		    if (findmate && dem.repType == 0) error = 504;
 
 		    settType = constSettle ? (int)SettleCondMatrix(0,0) : (int)SettleCondMatrix(line, offset);
+		    // MaxSteps: maximum number of kernel jumps of waiting individuals (0 = not applied)
+		    ssteps.minSteps   = 0;
+		    ssteps.maxStepsYr = 0;
+		    ssteps.maxSteps   = constMaxSteps ? (int)MaxSteps(0,0) : (int)MaxSteps(line, offset);
 
 
 			switch(sexSettle) {
@@ -3068,14 +3072,18 @@ int ReadSettlementR(Rcpp::S4 ParMaster)
 				if(dem.stageStruct) { // model is structured - also set parameters for all stages
 					for(int i = 0; i < sstruct.nStages; i++) {
 						pSpecies->setSettRules(i, 0, srules);
+						pSpecies->setSteps(i, 0, ssteps);
 						if(dem.repType > 0) { // model is sexual - also set parameters for males
 							pSpecies->setSettRules(i, 1, srules);
+							pSpecies->setSteps(i, 1, ssteps);
 						}
 					}
 				} else {
 					pSpecies->setSettRules(0, 0, srules);
+					pSpecies->setSteps(0, 0, ssteps);
 					if(dem.repType > 0) { // model is sexual - also set parameters for males
 						pSpecies->setSettRules(0, 1, srules);
+						pSpecies->setSteps(0, 1, ssteps);
 					}
 				}
 
@@ -3114,9 +3122,11 @@ int ReadSettlementR(Rcpp::S4 ParMaster)
 				// }
 
 				pSpecies->setSettRules(0, lineSex, srules);
+				pSpecies->setSteps(0, lineSex, ssteps);
 				if(dem.stageStruct) { // model is structured - also set parameters for all stages
 					for(int i = 1; i < sstruct.nStages; i++) {
 						pSpecies->setSettRules(i, lineSex, srules);
+						pSpecies->setSteps(i, lineSex, ssteps);
 					}
 				}
 			}
@@ -3150,8 +3160,10 @@ int ReadSettlementR(Rcpp::S4 ParMaster)
 				// }
 
 				pSpecies->setSettRules(lineStage, 0, srules);
+				pSpecies->setSteps(lineStage, 0, ssteps);
 				if(dem.repType > 0) { // model is sexual - also set parameters for males
 					pSpecies->setSettRules(lineStage, 1, srules);
+					pSpecies->setSteps(lineStage, 1, ssteps);
 				}
 			}
 			break;
@@ -3163,6 +3175,7 @@ int ReadSettlementR(Rcpp::S4 ParMaster)
                 srules.go2nbrLocn = (settType == 2 || settType == 3);
 
 				pSpecies->setSettRules(lineStage, lineSex, srules);
+				pSpecies->setSteps(lineStage, lineSex, ssteps);
 			}
 			break;
 
