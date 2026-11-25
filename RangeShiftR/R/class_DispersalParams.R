@@ -880,7 +880,8 @@ setMethod("plotProbs", "DispersalKernel", function(x, mortality = FALSE, combine
 #' This is the only option for an imported landscape with habitat qualities / cover percentage (i.e. \code{HabPercent=TRUE}).
 #' @param StepMort Per-step mortality probability. Can be either \emph{constant}, in which case a single numeric is expected (the default, with
 #' value \eqn{0.0}) or \emph{habitat-specific}, in which case a numeric vector (with a length as described above for \code{Costs}) is expected.
-#' All values must be within the half-open interval \eqn{[0,1)}. \cr
+#' All values must be within the closed interval \eqn{[0,1]}; a habitat-specific value of \eqn{1} makes that habitat lethal (e.g. a barrier).
+#' A constant value of \eqn{1} is allowed but gives a warning, because then every disperser dies at its first step. \cr
 #' For an imported habitat quality landscape (\code{HabPercent=TRUE}), only constant per-step mortality is allowed.
 #' @param StraightenPath Straighten path after decision not to settle in a patch? Defaults to \code{TRUE}, see Details below.
 #' @details
@@ -1136,8 +1137,8 @@ setValidity("StochMove", function(object) {
         msg <- c(msg, "StepMort must be set!")
     }
     else{
-        if (any(object@StepMort < 0.0 | object@StepMort >= 1.0) ) {
-            msg <- c(msg, "StepMort probabilities must be within the half-open interval [0,1) !")
+        if (any(object@StepMort < 0.0 | object@StepMort > 1.0) ) {
+            msg <- c(msg, "StepMort probabilities must be within the closed interval [0,1] !")
         }
     }
     if (is.null(msg)) TRUE else msg}
@@ -1162,6 +1163,9 @@ setMethod("initialize", "StochMove", function(.Object,...) {
         if (!is.null(args$BetaDB)) {
             warning(this_func, "BetaDB", warn_msg_ignored, "since GoalType = 0.", call. = FALSE)
         }
+    }
+    if (length(.Object@StepMort) == 1 && isTRUE(.Object@StepMort == 1)) {
+        warning(this_func, "StepMort = 1 (constant): every disperser dies at its first step.", call. = FALSE)
     }
     if (class(.Object@Costs)=="character") {
         if (.Object@Costs %in% c("file", "matrix")) .Object@CostMap = TRUE
@@ -1276,7 +1280,8 @@ setMethod("plotProbs", "StochMove", function(x, xmax = NULL, ymax = NULL){
 #' value \eqn{0.0}) or \emph{habitat-specific}, in which case a numeric vector is expected with a length of, respectively, \code{Nhabitats} for an
 #' \code{\link[RangeShiftR]{ImportedLandscape}} with habitat codes (i.e. \code{HabPercent=FALSE})) or length \eqn{2} for an
 #' \code{\link[RangeShiftR]{ArtificialLandscape}} (mortality probabilities for matrix and habitat cells).\cr
-#' All values must be within the half-open interval \eqn{[0,1)}.\cr
+#' All values must be within the closed interval \eqn{[0,1]}; a habitat-specific value of \eqn{1} makes that habitat lethal (e.g. a barrier).
+#' A constant value of \eqn{1} is allowed but gives a warning, because then every disperser dies at its first step.\cr
 #' For an imported habitat quality landscape (\code{HabPercent=TRUE}), only constant per-step mortality is allowed.
 #' @details
 #' Individuals take steps of a constant \code{StepLength}; the direction is sampled from a wrapped Cauchy distribution having a
@@ -1378,21 +1383,20 @@ setValidity("CorrRW", function(object) {
         msg <- c(msg, "StepMort must be set!")
     }
     else{
-        if (any(object@StepMort < 0.0 | object@StepMort >= 1.0) ) {
-            msg <- c(msg, "StepMort probabilities must be within the half-open interval [0,1) !")
+        if (any(object@StepMort < 0.0 | object@StepMort > 1.0) ) {
+            msg <- c(msg, "StepMort probabilities must be within the closed interval [0,1] !")
         }
     }
     if (is.null(msg)) TRUE else msg}
 )
-# setMethod("initialize", "CorrRW", function(.Object,...) {
-#     this_func = "CorrRW(): "
-#     args <- list(...)
-#     .Object <- callNextMethod()
-#     if ( length(args) == 0 ) {
-#         validObject(.Object)
-#     }
-#     .Object}
-# )
+setMethod("initialize", "CorrRW", function(.Object,...) {
+    this_func = "CorrRW(): "
+    .Object <- callNextMethod()
+    if (length(.Object@StepMort) == 1 && isTRUE(.Object@StepMort == 1)) {
+        warning(this_func, "StepMort = 1 (constant): every disperser dies at its first step.", call. = FALSE)
+    }
+    .Object}
+)
 setMethod("show", "CorrRW", function(object){
     callNextMethod()
     if (object@IndVar) {

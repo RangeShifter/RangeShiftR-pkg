@@ -23,7 +23,8 @@ CorrRW(StepLength = 1, Rho = 0.5,
 value \eqn{0.0}) or \emph{habitat-specific}, in which case a numeric vector is expected with a length of, respectively, \code{Nhabitats} for an
 \code{\link[RangeShiftR]{ImportedLandscape}} with habitat codes (i.e. \code{HabPercent=FALSE})) or length \eqn{2} for an
 \code{\link[RangeShiftR]{ArtificialLandscape}} (mortality probabilities for matrix and habitat cells).\cr
-All values must be within the half-open interval \eqn{[0,1)}.\cr
+All values must be within the closed interval \eqn{[0,1]}; a habitat-specific value of \eqn{1} makes that habitat lethal (e.g. a barrier).
+A constant value of \eqn{1} is allowed but gives a warning, because then every disperser dies at its first step.\cr
 For an imported habitat quality landscape (\code{HabPercent=TRUE}), only constant per-step mortality is allowed.}
 }
 \value{
