@@ -300,10 +300,13 @@
 #'    3 = waiting between dispersal events,\cr
 #'    4 = completed settlement,\cr
 #'    5 = completed settlement in a suitable neighbouring cell,\cr
-#'    6 = died during transfer by failing to find a suitable patch (includes exceeding maximum number of steps or crossing absorbing boundary),\cr
+#'    6 = died during transfer by failing to find a suitable patch (includes exceeding the maximum number of steps or kernel jumps),\cr
 #'    7 = died during transfer by constant, step-dependent, habitat-dependent or distance-dependent mortality,\cr
 #'    8 = failed to survive annual (demographic) mortality,\cr
-#'    9 = exceeded maximum age.\cr\cr
+#'    9 = exceeded maximum age,\cr
+#'    10 = translocated to a different patch (see \code{\link[RangeShiftR]{Translocation}}),\cr
+#'    11 = harvested (see \code{\link[RangeShiftR]{Harvesting}}),\cr
+#'    12 = absorbed, i.e. left the landscape during transfer across an absorbing boundary (or into a no-data cell, see \code{Absorbing} in \code{\link[RangeShiftR]{Simulation}}); its location is given as \eqn{-1}.\cr\cr
 #'
 #' - \emph{SMS Heat map} (\code{OutputMaps/Sim0_Land0_Rep0_Visits.txt}) \cr
 #' When the transfer model is \emph{SMS}, an additional optional output is a series of maps in ASCII raster format, showing how many times each
