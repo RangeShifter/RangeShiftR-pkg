@@ -29,7 +29,7 @@ if \code{DensDep=FALSE} or \code{StageDep=TRUE}. If \code{TRUE} settlement trait
 
 \item{MinSteps}{Movement process only: Minimum number of steps. Defaults to \eqn{0}.}
 
-\item{MaxSteps}{Movement process only: Maximum number of steps. Must be \eqn{0} or more; set to \eqn{0} (default) for “per-step mortality only”.}
+\item{MaxSteps}{Movement process: maximum number of steps. \code{DispersalKernel} with a wait option (\code{Settle} code \eqn{1} or \eqn{3}): maximum number of kernel jumps per individual (see Details). Must be \eqn{0} or more; \eqn{0} (default) means no limit (“per-step mortality only” for movement processes).}
 
 \item{MaxStepsYear}{Movement process and stage-structured population only: Maximum number of steps per year, if there are more than \eqn{1} reproductive seasons (option \code{RepSeasons} in \code{\link[RangeShiftR]{StageStructure}}).
 Must be \eqn{0} or more. If \eqn{0}, every individual completes the dispersal phase in one year, i.e. between two successive reproduction phases.}
@@ -72,6 +72,9 @@ the individual can stay there waiting until the next dispersal event when it wil
 if both the arrival cell/patch and all eight neighbouring cells, or all eventual neighbouring patches, are unsuitable the individual
 can wait in the arrival cell/patch before moving again at the next dispersal event (\code{Settle} code \eqn{3}). The arrival cell/patch is considered suitable if
 it contains breeding habitat.
+Waiting individuals can disperse again at every later dispersal event, so the number of kernel jumps is not limited by default. To limit it, set \code{MaxSteps}
+to the maximum number of jumps per individual (stage- and sex-specific in the same way as for movement processes): an individual that has made its last allowed jump
+without finding suitable habitat does not wait again but dies (or moves to a suitable neighbouring cell with \code{Settle} code \eqn{3}).
 
 If the settlement condition is the same for the entire population (\code{StageDep=FALSE} and \code{SexDep=FALSE}), then the parameter
 \code{Settle} takes a single integer, specifying the corresponding settlement condition code (\eqn{0,1,2} or \eqn{3}).

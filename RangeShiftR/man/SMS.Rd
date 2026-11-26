@@ -46,7 +46,8 @@ This is the only option for an imported landscape with habitat qualities / cover
 
 \item{StepMort}{Per-step mortality probability. Can be either \emph{constant}, in which case a single numeric is expected (the default, with
 value \eqn{0.0}) or \emph{habitat-specific}, in which case a numeric vector (with a length as described above for \code{Costs}) is expected.
-All values must be within the half-open interval \eqn{[0,1)}. \cr
+All values must be within the closed interval \eqn{[0,1]}; a habitat-specific value of \eqn{1} makes that habitat lethal (e.g. a barrier).
+A constant value of \eqn{1} is allowed but gives a warning, because then every disperser dies at its first step. \cr
 For an imported habitat quality landscape (\code{HabPercent=TRUE}), only constant per-step mortality is allowed.}
 
 \item{StraightenPath}{Straighten path after decision not to settle in a patch? Defaults to \code{TRUE}, see Details below.}

@@ -9,8 +9,7 @@ StageStructure(Stages, TransMatrix, MaxAge = 100, MinAge = 0,
                RepSeasons = 1, PRep = 1.0, RepInterval = 0, SurvSched = 0,
                FecDensDep = FALSE, DevDensDep = FALSE, SurvDensDep = FALSE,
                FecStageWtsMatrix, DevStageWtsMatrix, SurvStageWtsMatrix,
-               FecLayer, DevLayer, SurvLayer,
-               PostDestructn = FALSE)
+               FecLayer, DevLayer, SurvLayer)
 }
 \arguments{
 \item{Stages}{Number of life-stages (integer). Requires a minimum of \eqn{2}, for "juvenile" (stage 0) and "adult". Maximum is 10.}
@@ -40,7 +39,7 @@ scaling layers given in the \code{\link[RangeShiftR]{ImportedLandscape}} module 
 to the stage; the first/second column contains the layer index for females/males. In case of a female-only or simple sexual model (\code{ReproductionType={0,1}}) only the first
 column is needed and a vector is accepted to represent it. In any case, values will be coerced to integer.}
 
-\item{PostDestructn}{In a dynamic landscape, determine if all individuals of a population should die (\code{FALSE}, default) or disperse (\code{TRUE}) if its patch gets destroyed.}
+\item{PostDestructn}{Deprecated, use \code{PostDestructn} in \code{\link[RangeShiftR]{Emigration}} instead. A value given here still works: it triggers a warning, and \code{TRUE} is passed on to \code{Emigration(PostDestructn = TRUE)} when the parameter object is put together (e.g. in \code{RSsim()}).}
 }
 \value{
 a parameter object of class "StagesParams"
@@ -62,7 +61,7 @@ In this way, the transition matrix describes the effect of each individuals curr
 Since all offspring is born into the juvenile stage (stage 0), all fecundities are always located in the first row of the matrix.
 
 However, in \emph{RangeShiftR}, these parameters are not used deterministically as \emph{rates} (like it is typical for matrix models) but, instead, as \emph{probabilities} which are
-applied stochastically at the individual level. Hence, each female at stage \eqn{i}, if it reproduces, produces a number of offspring given by \eqn{Poisson}(\ifelse{html}{\out{&phi;<sub>i</sub>}}{\eqn{φ_i}}),
+applied stochastically at the individual level. Hence, each female at stage \eqn{i}, if it reproduces, produces a number of offspring given by \eqn{Poisson}(\ifelse{html}{\out{&phi;<sub>i</sub>}}{\eqn{φ_i}}) (or by a normal distribution if \code{FecSD} \eqn{\ge 0} is set in \code{\link[RangeShiftR]{Demography}}, see there),
 while Bernoulli trials \eqn{Bern}(\ifelse{html}{\out{&sigma;<sub>i</sub>}}{\eqn{σ_i}}) and \eqn{Bern}(\ifelse{html}{\out{&gamma;<sub>i,i+1</sub>}}{\eqn{γ_(i,i+1)}}) determine if an individual/female survives or not
 and - if it survives - if it develops to the next stage or not.
 
@@ -140,8 +139,10 @@ different stages contributing differently to density-dependence \insertCite{casw
 \ifelse{html}{\out{&emsp; &gamma;<sub>i</sub>(r,t) = &gamma;<sub>0,i</sub> &ast; e<sup> - C<sub>&gamma;</sub> b(r) &Sigma;<sub>j</sub><sup>S</sup> &omega;<sub>&gamma;,ij</sub> N(j,t)</sup>}}{\deqn{γ_i(r,t)=γ_(0,i) * exp(- C_γ b(r) \Sigma_j^S ω_{γ,ij} N_j(t) )}}
 
 where \ifelse{html}{\out{&omega;<sub>&phi;</sub>}}{\eqn{ω_φ}}, \ifelse{html}{\out{&omega;<sub>&sigma;</sub>}}{\eqn{ω_σ}}, \ifelse{html}{\out{&omega;<sub>&gamma;</sub>}}{\eqn{ω_γ}} are weight matrices given by \code{FecStageWtsMatrix, DevStageWtsMatrix, SurvStageWtsMatrix}. Their elements \ifelse{html}{\out{&omega;<sub>ij</sub>}}{\eqn{ω_ij}}
-represent the contributions of the abundance of stage \eqn{j} to the density dependence in the fecundity / survival / development of stage \eqn{i}, thus they are quadratic matrices of size \code{Stages}\eqn{^2}. Note that the row sums are not required to be normalized, therefore they can be used
+represent the contributions of the abundance of stage \eqn{j} to the density dependence in the fecundity / development / survival of stage \eqn{i} (row \eqn{i}, column \eqn{j}), thus they are quadratic matrices of size \code{Stages}\eqn{^2}. Note that the row sums are not required to be normalized, therefore they can be used
 to scale the density-dependence for the different stages. In fact, any real value will be accepted for the single weights, so care should be taken when setting them.
+Note that the parameter output file (\code{..._Parameters.txt}) and the stage-weights input files of the batch version of RangeShifter use the transposed orientation
+(one row per acting stage \eqn{j}, one column per affected stage \eqn{i}). The simulation itself uses the matrices exactly as given here.
 
 The demographic rates (fecundity, development probability and survival probability) can be allowed to vary spatially, if the landscape is an imported habitat quality map. In this case, additional maps with the same resolution and extent as the habitat quality map(s) need to be given
 in \code{\link[RangeShiftR]{ImportedLandscape}()}. These additional layers contain percentage values between 0 and 100 and the matrices \code{FecLayer}, \code{DevLayer}, and \code{SurvLayer} indicate the mapping of each demographic rate to these layers. The local value

@@ -40,7 +40,8 @@
 #'            DensDep = FALSE,
 #'            IndVar = FALSE,
 #'            EmigStage,
-#'            UseFullKern = FALSE)
+#'            UseFullKern = FALSE,
+#'            PostDestructn = FALSE)
 #' @param EmigProb Matrix containing all parameters (#columns) to determine emigration probabilities for each stage/sex (#rows). Its structure depends on the other parameters, see the Details.
 #' If the emigration probability is constant (i.e. \code{DensDep, IndVar, StageDep, SexDep = FALSE}), \code{EmigProb} can take a single numeric. Defaults to \eqn{0.0}.
 #' @param SexDep Sex-dependent emigration probability? (default: \code{FALSE})
@@ -49,6 +50,7 @@
 #' @param IndVar Individual variability in emigration traits? (default: \code{FALSE}) Must be \code{FALSE} if \code{StageDep=TRUE}.
 #' @param EmigStage Required for stage-structured populations with \code{IndVar=TRUE}: Stage which emigrates. (\code{StageDep} must be \code{FALSE})
 #' @param UseFullKern Applicable only if transfer phase is modelled by a \code{\link[RangeShiftR]{DispersalKernel}} and \code{DensDep=FALSE}: Shall the emigration probability be derived from dispersal kernel?
+#' @param PostDestructn In a dynamic landscape, determine if all individuals of a population should die (\code{FALSE}, default) or disperse (\code{TRUE}) if its patch gets destroyed. Applies to stage-structured and non-structured populations. Replaces the former argument \code{PostDestructn} of \code{\link[RangeShiftR]{StageStructure}}.
 #' @details Emigration is modelled as the probability \eqn{d} that an individual leaves its natal patch during the present year or season (every reproductive event
 #' is always followed by dispersal).
 #' Populations with non-overlapping generations have only a single opportunity to emigrate, whereas in a stage-structured population the realised overall emigration
@@ -140,14 +142,16 @@ Emigration <- setClass("EmigrationParams", slots = c(DensDep = "logical",
                                                      SexDep = "logical",
                                                      EmigProb = "matrix_OR_numeric",
                                                      EmigStage = "integer_OR_numeric",
-                                                     UseFullKern = "logical")
+                                                     UseFullKern = "logical",
+                                                     PostDestructn = "logical")
                        , prototype = list(DensDep = FALSE,
                                           IndVar = FALSE,
                                           StageDep = FALSE,
                                           SexDep = FALSE,
                                           EmigProb = matrix(data = 0.0, nrow = 1, ncol = 1),
                                           EmigStage = 0L,
-                                          UseFullKern = FALSE)
+                                          UseFullKern = FALSE,
+                                          PostDestructn = FALSE)
 )
         # discuss TraitScaleFactor in the Details
 
@@ -225,6 +229,9 @@ setValidity("EmigrationParams", function(object) {
                 msg <- c(msg, "UseFullKern is not applicable if DensDep = TRUE!")
         }
     }
+    if (anyNA(object@PostDestructn) || length(object@PostDestructn)!=1) {
+        msg <- c(msg, "PostDestructn must be set and of length 1!")
+    }
     if (is.null(msg)) TRUE else msg}
 )
 setMethod("initialize", "EmigrationParams", function(.Object, ...) {
@@ -279,6 +286,9 @@ setMethod("show", "EmigrationParams", function(object){
     }
     if (!object@DensDep && object@UseFullKern) {
         cat("   UseFullKern =", object@UseFullKern, "\n")
+    }
+    if (object@PostDestructn) {
+        cat("   PostDestructn = TRUE (all individuals disperse if their patch is destroyed)\n")
     }
 })
 setMethod("plotProbs", "EmigrationParams", function(x, stage = NULL, sex = NULL, xmax = NULL, ymax = NULL){
@@ -870,7 +880,8 @@ setMethod("plotProbs", "DispersalKernel", function(x, mortality = FALSE, combine
 #' This is the only option for an imported landscape with habitat qualities / cover percentage (i.e. \code{HabPercent=TRUE}).
 #' @param StepMort Per-step mortality probability. Can be either \emph{constant}, in which case a single numeric is expected (the default, with
 #' value \eqn{0.0}) or \emph{habitat-specific}, in which case a numeric vector (with a length as described above for \code{Costs}) is expected.
-#' All values must be within the half-open interval \eqn{[0,1)}. \cr
+#' All values must be within the closed interval \eqn{[0,1]}; a habitat-specific value of \eqn{1} makes that habitat lethal (e.g. a barrier).
+#' A constant value of \eqn{1} is allowed but gives a warning, because then every disperser dies at its first step. \cr
 #' For an imported habitat quality landscape (\code{HabPercent=TRUE}), only constant per-step mortality is allowed.
 #' @param StraightenPath Straighten path after decision not to settle in a patch? Defaults to \code{TRUE}, see Details below.
 #' @details
@@ -1126,8 +1137,8 @@ setValidity("StochMove", function(object) {
         msg <- c(msg, "StepMort must be set!")
     }
     else{
-        if (any(object@StepMort < 0.0 | object@StepMort >= 1.0) ) {
-            msg <- c(msg, "StepMort probabilities must be within the half-open interval [0,1) !")
+        if (any(object@StepMort < 0.0 | object@StepMort > 1.0) ) {
+            msg <- c(msg, "StepMort probabilities must be within the closed interval [0,1] !")
         }
     }
     if (is.null(msg)) TRUE else msg}
@@ -1152,6 +1163,9 @@ setMethod("initialize", "StochMove", function(.Object,...) {
         if (!is.null(args$BetaDB)) {
             warning(this_func, "BetaDB", warn_msg_ignored, "since GoalType = 0.", call. = FALSE)
         }
+    }
+    if (length(.Object@StepMort) == 1 && isTRUE(.Object@StepMort == 1)) {
+        warning(this_func, "StepMort = 1 (constant): every disperser dies at its first step.", call. = FALSE)
     }
     if (class(.Object@Costs)=="character") {
         if (.Object@Costs %in% c("file", "matrix")) .Object@CostMap = TRUE
@@ -1266,7 +1280,8 @@ setMethod("plotProbs", "StochMove", function(x, xmax = NULL, ymax = NULL){
 #' value \eqn{0.0}) or \emph{habitat-specific}, in which case a numeric vector is expected with a length of, respectively, \code{Nhabitats} for an
 #' \code{\link[RangeShiftR]{ImportedLandscape}} with habitat codes (i.e. \code{HabPercent=FALSE})) or length \eqn{2} for an
 #' \code{\link[RangeShiftR]{ArtificialLandscape}} (mortality probabilities for matrix and habitat cells).\cr
-#' All values must be within the half-open interval \eqn{[0,1)}.\cr
+#' All values must be within the closed interval \eqn{[0,1]}; a habitat-specific value of \eqn{1} makes that habitat lethal (e.g. a barrier).
+#' A constant value of \eqn{1} is allowed but gives a warning, because then every disperser dies at its first step.\cr
 #' For an imported habitat quality landscape (\code{HabPercent=TRUE}), only constant per-step mortality is allowed.
 #' @details
 #' Individuals take steps of a constant \code{StepLength}; the direction is sampled from a wrapped Cauchy distribution having a
@@ -1368,21 +1383,20 @@ setValidity("CorrRW", function(object) {
         msg <- c(msg, "StepMort must be set!")
     }
     else{
-        if (any(object@StepMort < 0.0 | object@StepMort >= 1.0) ) {
-            msg <- c(msg, "StepMort probabilities must be within the half-open interval [0,1) !")
+        if (any(object@StepMort < 0.0 | object@StepMort > 1.0) ) {
+            msg <- c(msg, "StepMort probabilities must be within the closed interval [0,1] !")
         }
     }
     if (is.null(msg)) TRUE else msg}
 )
-# setMethod("initialize", "CorrRW", function(.Object,...) {
-#     this_func = "CorrRW(): "
-#     args <- list(...)
-#     .Object <- callNextMethod()
-#     if ( length(args) == 0 ) {
-#         validObject(.Object)
-#     }
-#     .Object}
-# )
+setMethod("initialize", "CorrRW", function(.Object,...) {
+    this_func = "CorrRW(): "
+    .Object <- callNextMethod()
+    if (length(.Object@StepMort) == 1 && isTRUE(.Object@StepMort == 1)) {
+        warning(this_func, "StepMort = 1 (constant): every disperser dies at its first step.", call. = FALSE)
+    }
+    .Object}
+)
 setMethod("show", "CorrRW", function(object){
     callNextMethod()
     if (object@IndVar) {
@@ -1424,7 +1438,7 @@ setMethod("show", "CorrRW", function(object){
 #' @param IndVar Movement process only: Individual variability in settlement probability traits? Must be \code{FALSE} (default),
 #' if \code{DensDep=FALSE} or \code{StageDep=TRUE}. If \code{TRUE} settlement traits are defined in \code{\link[RangeShiftR]{SettlementTraits}}.
 #' @param MinSteps Movement process only: Minimum number of steps. Defaults to \eqn{0}.
-#' @param MaxSteps Movement process only: Maximum number of steps. Must be \eqn{0} or more; set to \eqn{0} (default) for “per-step mortality only”.
+#' @param MaxSteps Movement process: maximum number of steps. \code{DispersalKernel} with a wait option (\code{Settle} code \eqn{1} or \eqn{3}): maximum number of kernel jumps per individual (see Details). Must be \eqn{0} or more; \eqn{0} (default) means no limit (“per-step mortality only” for movement processes).
 #' @param MaxStepsYear Movement process and stage-structured population only: Maximum number of steps per year, if there are more than \eqn{1} reproductive seasons (option \code{RepSeasons} in \code{\link[RangeShiftR]{StageStructure}}).
 #' Must be \eqn{0} or more. If \eqn{0}, every individual completes the dispersal phase in one year, i.e. between two successive reproduction phases.
 #' @details
@@ -1455,6 +1469,9 @@ setMethod("show", "CorrRW", function(object){
 #' if both the arrival cell/patch and all eight neighbouring cells, or all eventual neighbouring patches, are unsuitable the individual
 #' can wait in the arrival cell/patch before moving again at the next dispersal event (\code{Settle} code \eqn{3}). The arrival cell/patch is considered suitable if
 #' it contains breeding habitat.
+#' Waiting individuals can disperse again at every later dispersal event, so the number of kernel jumps is not limited by default. To limit it, set \code{MaxSteps}
+#' to the maximum number of jumps per individual (stage- and sex-specific in the same way as for movement processes): an individual that has made its last allowed jump
+#' without finding suitable habitat does not wait again but dies (or moves to a suitable neighbouring cell with \code{Settle} code \eqn{3}).
 #'
 #' If the settlement condition is the same for the entire population (\code{StageDep=FALSE} and \code{SexDep=FALSE}), then the parameter
 #' \code{Settle} takes a single integer, specifying the corresponding settlement condition code (\eqn{0,1,2} or \eqn{3}).
