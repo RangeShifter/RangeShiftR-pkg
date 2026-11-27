@@ -49,12 +49,15 @@
 #include <map>
 #include <set>
 #include <memory>
+#include <atomic>
 
 #include "Parameters.h"
 #include "SpeciesTrait.h"
 #include "QuantitativeTrait.h"
 
 class SpeciesTrait;
+class Cell;
+class Landscape;
 
  // structures for demographic parameters
 
@@ -140,6 +143,13 @@ struct trfrMortParams {
 	float fixedMort;
 	float mortAlpha;
 	float mortBeta;
+};
+struct trfrPerceptionParams { // weighted dispersal kernel: perception parameters per stage/sex
+	float perceptionAcc = 0.0f; // perception accuracy a_s (0 = unweighted kernel)
+};
+struct trfrPerceptionRules { // weighted dispersal kernel: species-wide settings
+	int maxRejections = 100;    // user cap on attempts per jump (effective cap N_eff <= this)
+	bool transferFile = false;  // true if transfer values come from a user transfer map
 };
 struct trfrMovtParams {
 	short pr;
@@ -239,6 +249,15 @@ public:
 		short		// habitat index no. (NB may differ from habitat no. supplied by user)
 	);
 	float getMaxK(void); // return highest carrying capacity over all habitats
+	float getHabTransfer( // transfer value of a habitat for the weighted kernel: K_h / max K
+		short		// habitat index no. (NB may differ from habitat no. supplied by user)
+	);
+	float getTransferValue( // transfer value T (0-1) of a cell for the weighted kernel
+		const Cell*,	// cell (must not be nullptr)
+		const short,	// landscape change index
+		const short,	// raster type: 0 = habitat codes, 1 = % cover, 2 = habitat quality
+		const int		// no. of habitats (cover layers), used for raster type 1
+	);
 	void deleteHabK(void); // Delete habitat carrying capacity table
 	void setStage( // Set stage structure parameters
 		const stageParams	// structure holding stage structure parameters
@@ -445,12 +464,41 @@ public:
 	// Testing: set dispersal but ignore resolution
 	void overrideKernels(const short stg, const short sex,
 		const trfrKernelParams k);
+	// Testing: set the inactive perception extension (perceptual distance, transfer reference)
+	void overridePerceptionExtension(const float pr, const float tRef);
 # endif // UNIT_TESTS
 
 	trfrKernelParams getSpKernTraits( // Get transfer by kernel parameters
 		short,	// stage
 		short		// sex
 	);
+	void setSpPerception( // Set perception parameters of the weighted kernel
+		const short,	// stage
+		const short,	// sex
+		const trfrPerceptionParams	// structure holding perception parameters
+	);
+	trfrPerceptionParams getSpPerception( // Get perception parameters of the weighted kernel
+		const short,	// stage
+		const short		// sex
+	);
+	void setPerceptionRules( // Set species-wide settings of the weighted kernel
+		const trfrPerceptionRules	// structure holding perception rules
+	);
+	trfrPerceptionRules getPerceptionRules(void);
+	bool usesPerception(void); // true if a_s > 0 for any stage/sex (weighted kernel active)
+	float getPerceptionDist(void); // perceptual distance PR (inactive in version 1: infinite)
+	float getTransferRef(void);    // transfer reference T_ref (inactive in version 1: 1)
+	void updateTransferMax( // determine T_max for the current landscape (call after each change)
+		Landscape*,	// pointer to Landscape
+		const short	// landscape change index
+	);
+	float getTransferMax(void); // maximum transfer value T (0-1) in the landscape, for w_max
+	int kernelAttemptCap( // effective attempt cap N_eff = min(n75, MaxRejections), >= 1
+		const double	// kernel mean of the current jump, in cells
+	);
+	void incrKernelFallback(void);  // count a jump that reached N_eff without acceptance
+	long getKernelFallbacks(void);  // no. of such jumps since the last reset
+	void resetKernelFallbacks(void);
 	void setMortParams( // Set transfer mortality parameters
 		const trfrMortParams	// structure holding transfer mortality parameters
 	);
@@ -630,6 +678,13 @@ private:
 	float	meanDist1[gMaxNbStages][gMaxNbSexes];	// mean of 1st dispersal kernel (m)
 	float	meanDist2[gMaxNbStages][gMaxNbSexes]; // mean of 2nd dispersal kernel (m)
 	float	probKern1[gMaxNbStages][gMaxNbSexes]; // probability of dispersing with the 1st kernel
+	float	perceptionAcc[gMaxNbStages][gMaxNbSexes]; // perception accuracy of the weighted kernel
+	trfrPerceptionRules perceptRules; // species-wide settings of the weighted kernel
+	// inactive extension of the weighted kernel (not settable from batch or RangeShiftR)
+	float	perceptionDist = INFINITY; // perceptual distance PR (m)
+	float	transferRef = 1.0f;        // transfer reference T_ref
+	float	transferMax = 1.0f; // maximum transfer value T in the current landscape (1 = safe bound)
+	std::atomic<long> kernelFallbacks{ 0 }; // jumps that reached N_eff (dispersal may run in parallel)
 	// NB INITIAL limits are made double to avoid conversion errors (reason unclear)
 	// on traits maps using FloatToStr()
 	// As evolving traits are are not stage-dependent, no. of rows can be 1

@@ -23,6 +23,8 @@
  //---------------------------------------------------------------------------
 
 #include "Species.h"
+#include "Cell.h"
+#include "Landscape.h"
 //---------------------------------------------------------------------------
 
 Species::Species(const short& repro, const short& nbRepSeasons, const bool& hasStgStruct, const short& nStg, const bool& usesMovtProc, const short& movementType) :
@@ -100,8 +102,10 @@ Species::Species(const short& repro, const short& nbRepSeasons, const bool& hasS
 			meanDist1[i][j] = 100.0f;
 			meanDist2[i][j] = 1000.0f;
 			probKern1[i][j] = 0.99f;
+			perceptionAcc[i][j] = 0.0f;
 		}
 	}
+	perceptRules = trfrPerceptionRules{}; // defaults: 100 rejections, no transfer map
 	pr = 1;
 	prMethod = 1;
 	memSize = 1;
@@ -219,6 +223,49 @@ float Species::getMaxK(void) {
 		if (habK[i] > k) k = habK[i];
 	}
 	return k;
+}
+
+// Transfer value of a habitat for the weighted kernel: K_h / max K (0 if no habitat has K > 0)
+float Species::getHabTransfer(short hx) {
+	if (hx < 0 || hx >= habDimK) return 0.0f;
+	const float maxK = getMaxK();
+	return (maxK > 0.0f) ? habK[hx] / maxK : 0.0f;
+}
+
+// Transfer value T (0-1) of a cell for the weighted kernel, derived from the landscape
+// in the same way as carrying capacity (cf. Patch::setCarryingCapacity()):
+// habitat codes: K_h / max K; % cover: cover-weighted K / max K; habitat quality: q / 100
+// (user transfer maps are not implemented yet, see setPerceptionRules())
+float Species::getTransferValue(const Cell* pCell, const short landIx,
+	const short rasterType, const int nHab)
+{
+	Cell* c = const_cast<Cell*>(pCell); // Cell getters are not const
+	float t = 0.0f;
+	switch (rasterType) {
+	case 0: // habitat codes
+		t = getHabTransfer((short)c->getHabIndex(landIx));
+		break;
+	case 1: { // % cover
+		const float maxK = getMaxK();
+		if (maxK > 0.0f) {
+			float k = 0.0f;
+			for (int j = 0; j < nHab; j++) {
+				const float q = c->getHabitat(j);
+				if (q > 0.0f) k += q * getHabK((short)j) / 100.0f;
+			}
+			t = k / maxK;
+		}
+		break;
+	}
+	case 2: // habitat quality (0-100)
+		t = c->getHabitat(landIx) / 100.0f;
+		break;
+	default:
+		break;
+	}
+	if (t < 0.0f) t = 0.0f; // e.g. -1 returned for missing values
+	if (t > 1.0f) t = 1.0f;
+	return t;
 }
 
 void Species::deleteHabK(void) {
@@ -705,6 +752,77 @@ trfrKernelParams Species::getSpKernTraits(short stg, short sex) {
 	return k;
 }
 
+void Species::setSpPerception(const short stg, const short sex,
+	const trfrPerceptionParams p)
+{
+	if (stg < 0 || stg >= gMaxNbStages || sex < 0 || sex >= gMaxNbSexes) return;
+	// 0 <= perceptionAcc <= 1; written this way so that NaN fails too
+	if (!(p.perceptionAcc >= 0.0f && p.perceptionAcc <= 1.0f))
+		throw invalid_argument("Perception accuracy (" + to_string(p.perceptionAcc)
+			+ ") must be between 0 and 1.");
+	perceptionAcc[stg][sex] = p.perceptionAcc;
+}
+
+trfrPerceptionParams Species::getSpPerception(const short stg, const short sex) {
+	trfrPerceptionParams p; // default 0.0
+	if (stg >= 0 && stg < gMaxNbStages && sex >= 0 && sex < gMaxNbSexes)
+		p.perceptionAcc = perceptionAcc[stg][sex];
+	return p;
+}
+
+void Species::setPerceptionRules(const trfrPerceptionRules r) {
+	if (r.maxRejections < 1)
+		throw invalid_argument("MaxRejections (" + to_string(r.maxRejections)
+			+ ") must be >= 1.");
+	if (r.transferFile) // to be removed when transfer maps are implemented
+		throw invalid_argument("Transfer maps are not implemented yet.");
+	perceptRules = r;
+}
+
+trfrPerceptionRules Species::getPerceptionRules(void) { return perceptRules; }
+
+bool Species::usesPerception(void) {
+	for (int i = 0; i < gMaxNbStages; i++)
+		for (int j = 0; j < gMaxNbSexes; j++)
+			if (perceptionAcc[i][j] > 0.0f) return true;
+	return false;
+}
+
+// Maximum transfer value T in the current landscape, used for w_max = 1 - a_s (1 - T_max).
+// Any value >= the true maximum gives exact sampling; the true maximum gives the fewest
+// rejections (and fallbacks). Habitat codes / % cover: T is normalised by max K, so T_max = 1
+// (0 if no habitat has K > 0); habitat quality: highest quality in the landscape / 100.
+// Called once after the landscape is set up and after each landscape change.
+void Species::updateTransferMax(Landscape* pLandscape, const short landIx) {
+	landParams ppLand = pLandscape->getLandParams();
+	if (ppLand.rasterType == 2)
+		transferMax = pLandscape->getMaxHabitatQuality(landIx) / 100.0f;
+	else
+		transferMax = (getMaxK() > 0.0f) ? 1.0f : 0.0f;
+	if (transferMax < 0.0f) transferMax = 0.0f;
+	if (transferMax > 1.0f) transferMax = 1.0f;
+}
+
+float Species::getTransferMax(void) { return transferMax; }
+
+// Effective cap on attempts per jump of the weighted kernel: the number of cells within the
+// 75 % quantile of the (negative exponential) kernel, n75 = ceil(pi * r75^2) with
+// r75 = meandist * ln(4) in cells, limited by MaxRejections; at least 1
+int Species::kernelAttemptCap(const double meanDistCells) {
+	const double r75 = meanDistCells * log(4.0);
+	const double n75 = ceil(PI * r75 * r75);
+	int cap = perceptRules.maxRejections;
+	if (n75 < (double)cap) cap = (int)n75;
+	return (cap < 1) ? 1 : cap;
+}
+
+void Species::incrKernelFallback(void) { kernelFallbacks++; }
+long Species::getKernelFallbacks(void) { return kernelFallbacks.load(); }
+void Species::resetKernelFallbacks(void) { kernelFallbacks = 0; }
+
+float Species::getPerceptionDist(void) { return perceptionDist; }
+float Species::getTransferRef(void) { return transferRef; }
+
 void Species::setMortParams(const trfrMortParams m) {
 	if (m.fixedMort >= 0.0 && m.fixedMort <= 1.0) fixedMort = m.fixedMort;
 	mortAlpha = m.mortAlpha;
@@ -927,6 +1045,13 @@ void Species::overrideKernels(const short stg, const short sex,
 	meanDist1[stg][sex] = k.meanDist1;
 	meanDist2[stg][sex] = k.meanDist2;
 	probKern1[stg][sex] = k.probKern1;
+}
+
+// Set the inactive perception extension (perceptual distance PR, transfer reference T_ref);
+// not reachable from batch or RangeShiftR
+void Species::overridePerceptionExtension(const float pr, const float tRef) {
+	perceptionDist = pr;
+	transferRef = tRef;
 }
 
 demogrParams createDefaultHaploidDemogrParams() {
