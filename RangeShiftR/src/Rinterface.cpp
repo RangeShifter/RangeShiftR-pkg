@@ -2341,6 +2341,32 @@ int ReadTransferR(Landscape* pLandscape, Rcpp::S4 ParMaster)
 		mort.mortBeta  = Rcpp::as<float>(TransParamsR.slot("InflPoint"));
 		pSpecies->setMortParams(mort);
 
+		// weighted kernel: perception accuracy per stage/sex (same dependence as the kernel)
+		{
+			Rcpp::NumericMatrix PercMatrix = Rcpp::as<Rcpp::NumericMatrix>(TransParamsR.slot("PerceptionAcc"));
+			trfrPerceptionParams perc;
+			if (PercMatrix.nrow() == 1 && PercMatrix.ncol() == 1) { // single value for all stages/sexes
+				perc.perceptionAcc = (float)PercMatrix(0, 0);
+				const int nstg = trfr.stgDep ? sstruct.nStages : 1;
+				const int nsex = trfr.sexDep ? gNbSexesDisp : 1;
+				for (int stg = 0; stg < nstg; stg++)
+					for (int sx = 0; sx < nsex; sx++)
+						pSpecies->setSpPerception(stg, sx, perc);
+			}
+			else { // one row per stage/sex, columns as in Distances
+				for (int line = 0; line < PercMatrix.nrow(); line++) {
+					stage = trfr.stgDep ? (int)PercMatrix(line, 0) : 0;
+					sex = trfr.sexDep ? (int)PercMatrix(line, offset - 1) : 0;
+					perc.perceptionAcc = (float)PercMatrix(line, offset);
+					pSpecies->setSpPerception(stage, sex, perc);
+				}
+			}
+			trfrPerceptionRules prules;
+			prules.maxRejections = Rcpp::as<int>(TransParamsR.slot("MaxRejections"));
+			prules.transferFile = false; // transfer maps are not implemented yet
+			pSpecies->setPerceptionRules(prules);
+		}
+
         pSpecies->setTrfrRules(trfr);
 
 	}
