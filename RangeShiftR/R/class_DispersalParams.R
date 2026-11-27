@@ -424,7 +424,8 @@ setMethod("show", "TransferParams", function(object){
 #'                 SexDep = FALSE, StageDep = FALSE,
 #'                 IndVar = FALSE,
 #'                 DistMort = FALSE,
-#'                 MortProb = 0.0, Slope, InflPoint)
+#'                 MortProb = 0.0, Slope, InflPoint,
+#'                 PerceptionAcc = 0.0, MaxRejections = 100)
 #' @param Distances Matrix containing all dispersal kernel parameters (#columns) for each stage/sex (#rows) if applicable. Its structure depends on the other parameters, see the Details.
 #' If the mean dispersal distance is constant (i.e. \code{DensDep, IndVar, StageDep, SexDep = FALSE}), \code{Distances} must be a matrix with a single value. Default is to \code{matrix(c(100),nrow=1)}.
 #' @param DoubleKernel Use a mixed (i.e. double negative exponential) kernel? (default: \code{FALSE}) Set probability for using Kernel-1 in matrix \code{Distances}.
@@ -436,6 +437,11 @@ setMethod("show", "TransferParams", function(object){
 #' @param MortProb Constant mortality probability. Required if \code{DistMort=FALSE}, defaults to \eqn{0.0}.
 #' @param InflPoint Required if \code{DistMort=TRUE}: Inflection point for the mortality distance dependence function.
 #' @param Slope Required if \code{DistMort=TRUE}: Slope at inflection point for the mortality distance dependence function.
+#' @param PerceptionAcc Perception accuracy \ifelse{html}{\out{a<sub>s</sub>}}{\eqn{a_s}} of the weighted dispersal kernel, with values in the closed interval \eqn{[0,1]}.
+#' Either a single numeric that applies to all stages and sexes, or a matrix with one row for each stage/sex (if \code{StageDep} and/or \code{SexDep} are \code{TRUE}) and the same
+#' stage/sex columns as \code{Distances}, followed by one column for \ifelse{html}{\out{a<sub>s</sub>}}{\eqn{a_s}}. Defaults to \eqn{0.0}, i.e. the unweighted kernel. See the Details.
+#' @param MaxRejections Upper limit on the number of kernel proposals per dispersal event for the weighted kernel (integer \eqn{\ge 1}, default \eqn{100}).
+#' Only used if any \code{PerceptionAcc} \eqn{> 0}. See the Details.
 #' @details
 #' Two types of dispersal kernels are implemented: negative exponential and a mixed kernel given by two different negative exponentials.
 #' Here, kernels are considered as ‘distance kernels’, i.e. the statistical distribution of the probability that an individual will move a
@@ -537,6 +543,24 @@ setMethod("show", "TransferParams", function(object){
 #'
 #' Note that the total dispersal mortality experienced will be the sum of the mortalities due to the two sources identified above and,
 #' in parameterising the model, it will be important to recognize this such that dispersal mortality is not double-accounted.
+#'
+#' \emph{Weighted dispersal kernel}\cr
+#' Optionally, individuals can perceive the landscape and bias their jump towards more suitable cells. The target cell \eqn{x} of a jump from the natal
+#' position \ifelse{html}{\out{x<sub>0</sub>}}{\eqn{x_0}} is then drawn with probability proportional to the kernel density times a cell weight,
+#'
+#' \ifelse{html}{\out{&emsp;&emsp; &pi;(x | x<sub>0</sub>) &prop; k(x | x<sub>0</sub>) w(x), &emsp; w(x) = 1 - a<sub>s</sub> (1 - T(x))}}{\deqn{ π(x | x_0) ∝ k(x | x_0) w(x), w(x) = 1 - a_s (1 - T(x))}}
+#'
+#' where \eqn{T(x)} is the transfer value of cell \eqn{x} in \eqn{[0,1]} and \ifelse{html}{\out{a<sub>s</sub>}}{\eqn{a_s}} is the perception accuracy (\code{PerceptionAcc}).
+#' The transfer values are derived from the landscape: for habitat codes, the carrying capacity of the cell's habitat relative to the largest carrying capacity of
+#' all habitats; for percentage cover, the cover-weighted carrying capacity relative to the largest carrying capacity; for habitat quality, the quality divided by \eqn{100}.
+#' With \ifelse{html}{\out{a<sub>s</sub> = 0}}{\eqn{a_s = 0}} all cells have the same weight and the kernel is unchanged (results are identical to the unweighted kernel);
+#' with \ifelse{html}{\out{a<sub>s</sub> = 1}}{\eqn{a_s = 1}} cells with \eqn{T = 0} are never chosen.
+#'
+#' The weighting is implemented by rejection sampling: distance and direction are proposed from the kernel as described above, and the proposal is accepted with probability
+#' \ifelse{html}{\out{w(x) / w<sub>max</sub>}}{\eqn{w(x) / w_max}}, where \ifelse{html}{\out{w<sub>max</sub>}}{\eqn{w_max}} is the largest weight in the current landscape. Rejected proposals are re-drawn.
+#' The number of proposals per jump is limited to the number of cells within the \eqn{75\%} quantile of the kernel, but at most \code{MaxRejections}.
+#' If no proposal is accepted within this limit, the last valid proposal is used and the settlement rules apply as usual; the number of such jumps is reported in a warning at the end of each replicate.
+#' Perception accuracy follows the stage and sex dependence of the kernel (\code{StageDep}, \code{SexDep}); it does not vary between individuals.
 #' @examples # stage- and sex-dependent mixed kernel
 #' dists_1 <- matrix(c(0,0,1000,4500,0.92,0,1,1400,6000,0.95,1,0,700,500,0.50,1,1,500,600,0.55,2,0,100,0,1.0,2,1,100,0,1.0), byrow = TRUE, ncol = 5)
 #' disp_1 <- DispersalKernel(Distances = dists_1, SexDep = TRUE, StageDep = TRUE, DoubleKernel = TRUE, DistMort = TRUE, Slope = 0.001, InflPoint = 4000)
@@ -561,14 +585,18 @@ DispersalKernel <- setClass("DispersalKernel", slots = c(IndVar = "logical",
                                                          DistMort = "logical",
                                                          MortProb = "numeric",
                                                          Slope = "numeric",
-                                                         InflPoint = "numeric")
+                                                         InflPoint = "numeric",
+                                                         PerceptionAcc = "ANY",
+                                                         MaxRejections = "numeric")
                        , prototype = list(IndVar = FALSE,
                                           DoubleKernel = FALSE,
                                           StageDep = FALSE,
                                           SexDep = FALSE,
                                           Distances = matrix(data = 100L, nrow = 1, ncol = 1),
                                           DistMort = FALSE,
-                                          MortProb = 0.0
+                                          MortProb = 0.0,
+                                          PerceptionAcc = matrix(data = 0.0, nrow = 1, ncol = 1),
+                                          MaxRejections = 100L
                                           #,Slope = -9,
                                           #InflPoint = -9
                                           )
@@ -659,6 +687,32 @@ setValidity("DispersalKernel", function(object) {
             }
         }
     }
+    # weighted kernel
+    if (is.null(object@PerceptionAcc) || !is.numeric(object@PerceptionAcc) || length(object@PerceptionAcc)==0 || anyNA(object@PerceptionAcc)) {
+        msg <- c(msg, "PerceptionAcc must be a numeric value or matrix without NAs!")
+    }
+    else {
+        pa <- as.matrix(object@PerceptionAcc)
+        if (length(pa) == 1) {
+            if (pa[1,1] < 0 || pa[1,1] > 1) {
+                msg <- c(msg, "PerceptionAcc must be in the closed interval [0,1] !")
+            }
+        }
+        else {
+            if (!is.logical(object@StageDep) || !is.logical(object@SexDep) || length(object@StageDep)!=1 || length(object@SexDep)!=1 ||
+                anyNA(object@StageDep) || anyNA(object@SexDep) || (!object@StageDep && !object@SexDep)) {
+                msg <- c(msg, "PerceptionAcc must be a single value if StageDep,SexDep = FALSE!")
+            }
+            else {
+                if (any(pa[, ncol(pa)] < 0 | pa[, ncol(pa)] > 1)) {
+                    msg <- c(msg, "The last column of PerceptionAcc must contain the perception accuracy, with values in the closed interval [0,1] !")
+                }
+            }
+        }
+    }
+    if (length(object@MaxRejections)!=1 || anyNA(object@MaxRejections) || object@MaxRejections %% 1 != 0 || object@MaxRejections < 1) {
+        msg <- c(msg, "MaxRejections must be a single integer >= 1 !")
+    }
     if (is.null(msg)) TRUE else msg}
 )
 setMethod("initialize", "DispersalKernel", function(.Object, ...) {
@@ -670,6 +724,12 @@ setMethod("initialize", "DispersalKernel", function(.Object, ...) {
     }
     if (class(args$Distances)[1]=="numeric" && length(args$Distances)==1) {
         .Object@Distances <- as.matrix(args$Distances)
+    }
+    if (is.numeric(args$PerceptionAcc) && is.null(dim(args$PerceptionAcc)) && length(args$PerceptionAcc)==1) {
+        .Object@PerceptionAcc <- as.matrix(args$PerceptionAcc)
+    }
+    if (!is.null(args$MaxRejections) && all(as.matrix(.Object@PerceptionAcc)[, ncol(as.matrix(.Object@PerceptionAcc))] == 0)) {
+        warning(this_func, "MaxRejections", warn_msg_ignored, "since PerceptionAcc = 0 (unweighted kernel).", call. = FALSE)
     }
     if (.Object@DistMort) {
         .Object@MortProb = -9L
@@ -711,6 +771,12 @@ setMethod("show", "DispersalKernel", function(object){
     }
     else {
         cat("   Constant mortality prob =", object@MortProb, "\n")
+    }
+    pa <- as.matrix(object@PerceptionAcc)
+    if (any(pa[, ncol(pa)] > 0)) {
+        cat("   Weighted kernel with perception accuracy:\n")
+        print(object@PerceptionAcc)
+        cat("   MaxRejections =", object@MaxRejections, "\n")
     }
 })
 setMethod("plotProbs", "DispersalKernel", function(x, mortality = FALSE, combinekernels = FALSE, stage = NULL, sex = NULL, xmax = NULL, ymax = NULL){

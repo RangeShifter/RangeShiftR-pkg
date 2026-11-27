@@ -367,6 +367,37 @@ setValidity("RSparams", function(object) {
                 }
             }
             }
+            # weighted kernel: perception accuracy matrix (a single value applies to all stages/sexes)
+            pa <- as.matrix(object@dispersal@Transfer@PerceptionAcc)
+            if (dim_ok && length(pa) > 1) {
+                if (nrow(pa) != rows || ncol(pa) != (offset+1)) {
+                    msg <- c(msg, paste0("PerceptionAcc must be a single value or a matrix with ", rows, " rows and ", (offset+1), " columns (with the current settings)!"))
+                }
+                else {
+                    if (object@dispersal@Transfer@StageDep) {
+                        if (any(pa[,1]%%1!=0) || any(pa[,1]<0 | pa[,1]>=object@control@stages) || length(unique(pa[,1])) != object@control@stages) {
+                            msg <- c(msg, "First column of PerceptionAcc must contain the stage numbers (one row per stage)!")
+                        }
+                    }
+                    if (object@dispersal@Transfer@SexDep) {
+                        if (any(!pa[,offset] %in% c(0,1))) {
+                            msg <- c(msg, paste0(offset, ". column of PerceptionAcc must contain the sex numbers (0 for female, 1 for male)!"))
+                        }
+                        else {
+                            if (object@dispersal@Transfer@StageDep) {
+                                if (nrow(unique(pa[, 1:2, drop = FALSE])) != rows) {
+                                    msg <- c(msg, "PerceptionAcc must contain exactly one row for each stage (1. column) and sex (2. column) combination!")
+                                }
+                            }
+                            else {
+                                if (length(unique(pa[, offset])) != 2) {
+                                    msg <- c(msg, "PerceptionAcc must contain exactly one row for each sex (1. column)!")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
     ## Transfer / StochMove:

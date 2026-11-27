@@ -9,7 +9,8 @@ DispersalKernel(Distances = matrix(c(100),nrow=1), DoubleKernel = FALSE,
                 SexDep = FALSE, StageDep = FALSE,
                 IndVar = FALSE,
                 DistMort = FALSE,
-                MortProb = 0.0, Slope, InflPoint)
+                MortProb = 0.0, Slope, InflPoint,
+                PerceptionAcc = 0.0, MaxRejections = 100)
 }
 \arguments{
 \item{Distances}{Matrix containing all dispersal kernel parameters (#columns) for each stage/sex (#rows) if applicable. Its structure depends on the other parameters, see the Details.
@@ -32,6 +33,13 @@ If the mean dispersal distance is constant (i.e. \code{DensDep, IndVar, StageDep
 \item{InflPoint}{Required if \code{DistMort=TRUE}: Inflection point for the mortality distance dependence function.}
 
 \item{Slope}{Required if \code{DistMort=TRUE}: Slope at inflection point for the mortality distance dependence function.}
+
+\item{PerceptionAcc}{Perception accuracy \ifelse{html}{\out{a<sub>s</sub>}}{\eqn{a_s}} of the weighted dispersal kernel, with values in the closed interval \eqn{[0,1]}.
+Either a single numeric that applies to all stages and sexes, or a matrix with one row for each stage/sex (if \code{StageDep} and/or \code{SexDep} are \code{TRUE}) and the same
+stage/sex columns as \code{Distances}, followed by one column for \ifelse{html}{\out{a<sub>s</sub>}}{\eqn{a_s}}. Defaults to \eqn{0.0}, i.e. the unweighted kernel. See the Details.}
+
+\item{MaxRejections}{Upper limit on the number of kernel proposals per dispersal event for the weighted kernel (integer \eqn{\ge 1}, default \eqn{100}).
+Only used if any \code{PerceptionAcc} \eqn{> 0}. See the Details.}
 }
 \value{
 a parameter object of class "DispersalKernel"
@@ -143,6 +151,24 @@ to represent the increased energetic, time or attritional costs that longer-dist
 
 Note that the total dispersal mortality experienced will be the sum of the mortalities due to the two sources identified above and,
 in parameterising the model, it will be important to recognize this such that dispersal mortality is not double-accounted.
+
+\emph{Weighted dispersal kernel}\cr
+Optionally, individuals can perceive the landscape and bias their jump towards more suitable cells. The target cell \eqn{x} of a jump from the natal
+position \ifelse{html}{\out{x<sub>0</sub>}}{\eqn{x_0}} is then drawn with probability proportional to the kernel density times a cell weight,
+
+\ifelse{html}{\out{&emsp;&emsp; &pi;(x | x<sub>0</sub>) &prop; k(x | x<sub>0</sub>) w(x), &emsp; w(x) = 1 - a<sub>s</sub> (1 - T(x))}}{\deqn{ π(x | x_0) ∝ k(x | x_0) w(x), w(x) = 1 - a_s (1 - T(x))}}
+
+where \eqn{T(x)} is the transfer value of cell \eqn{x} in \eqn{[0,1]} and \ifelse{html}{\out{a<sub>s</sub>}}{\eqn{a_s}} is the perception accuracy (\code{PerceptionAcc}).
+The transfer values are derived from the landscape: for habitat codes, the carrying capacity of the cell's habitat relative to the largest carrying capacity of
+all habitats; for percentage cover, the cover-weighted carrying capacity relative to the largest carrying capacity; for habitat quality, the quality divided by \eqn{100}.
+With \ifelse{html}{\out{a<sub>s</sub> = 0}}{\eqn{a_s = 0}} all cells have the same weight and the kernel is unchanged (results are identical to the unweighted kernel);
+with \ifelse{html}{\out{a<sub>s</sub> = 1}}{\eqn{a_s = 1}} cells with \eqn{T = 0} are never chosen.
+
+The weighting is implemented by rejection sampling: distance and direction are proposed from the kernel as described above, and the proposal is accepted with probability
+\ifelse{html}{\out{w(x) / w<sub>max</sub>}}{\eqn{w(x) / w_max}}, where \ifelse{html}{\out{w<sub>max</sub>}}{\eqn{w_max}} is the largest weight in the current landscape. Rejected proposals are re-drawn.
+The number of proposals per jump is limited to the number of cells within the \eqn{75\%} quantile of the kernel, but at most \code{MaxRejections}.
+If no proposal is accepted within this limit, the last valid proposal is used and the settlement rules apply as usual; the number of such jumps is reported in a warning at the end of each replicate.
+Perception accuracy follows the stage and sex dependence of the kernel (\code{StageDep}, \code{SexDep}); it does not vary between individuals.
 }
 \examples{
 # stage- and sex-dependent mixed kernel
