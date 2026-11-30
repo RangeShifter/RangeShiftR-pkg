@@ -51,9 +51,8 @@ stage-biased, meaning that parameters can vary for different stage or age classe
 
 The options of inter-individual variability in the various dispersal traits can be enabled by setting \code{IndVar=TRUE} for the respective dispersal phase
 module and defining the genetic module to simulate heritability and evolution of traits (\code{\link[RangeShiftR]{Genetics}}).\cr
-For each such heritable dispersal trait, this requires to set the mean and standard deviation of the distribution of trait values
-in the initial population (instead of a constant value each, as in the case of \code{IndVar=FALSE}),
-as well as the \code{TraitScaleFactor} for each heritable trait (see \code{\link[RangeShiftR]{Genetics}} documentaion).\cr
+For each such heritable dispersal trait, the distribution of trait values in the initial population and the mutation parameters
+are set in the corresponding trait module (e.g. \code{\link[RangeShiftR]{KernelTraits}}) instead of a constant value, as in the case of \code{IndVar=FALSE}.\cr
 
 Note, however, that not all combinations of sex-/stage-dependencies with inter-individual variability are implemented.\cr
 }

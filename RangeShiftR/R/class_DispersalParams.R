@@ -432,7 +432,6 @@ setMethod("show", "TransferParams", function(object){
 #' @param SexDep Sex-dependent dispersal kernel? (default: \code{FALSE})
 #' @param StageDep Stage-dependent dispersal kernel? (default: \code{FALSE}) Must be \code{FALSE} if \code{IndVar=TRUE}.
 #' @param IndVar Individual variability in dispersal kernel traits? (default: \code{FALSE}) Must be \code{FALSE}, if \code{StageDep=TRUE}. If \code{IndVar=TRUE}, specify the trait in \code{\link[RangeShiftR]{KernelTraits}}.
-#' @param TraitScaleFactor Required if \code{IndVar=TRUE}: The scaling factor(s) for dispersal kernel traits. A numeric of length \eqn{1} (if \code{DoubleKernel=FALSE}) or \eqn{3} (if \code{DoubleKernel=TRUE}).
 #' @param DistMort Distance-dependent mortality probability? (default: \code{FALSE})
 #' @param MortProb Constant mortality probability. Required if \code{DistMort=FALSE}, defaults to \eqn{0.0}.
 #' @param InflPoint Required if \code{DistMort=TRUE}: Inflection point for the mortality distance dependence function.
@@ -490,8 +489,7 @@ setMethod("show", "TransferParams", function(object){
 #' them in the \code{\link[RangeShiftR]{KernelTraits}} module to set up the genetics (see \code{\link[RangeShiftR]{Genetics}})\cr
 #' Dispersal kernels can also be sex-dependent (set \code{SexDep=TRUE}). In the case of inter-individual variability, the number of traits is doubled to two trait (female \eqn{δ}
 #' and male δ) or six traits (female and male \ifelse{html}{\out{&delta;<sub>1</sub>}}{\eqn{δ_1}}, \ifelse{html}{\out{&delta;<sub>2</sub>}}{\eqn{δ_2}} and \ifelse{html}{\out{p<sub>I</sub>}}{\eqn{p_I}}).\cr
-#' For each trait the initial distribution in the population (as mean and standard variation) must be set in \code{Distances} (instead of only one constant value),
-#' as well as their scaling factors in \code{TraitScaleFactor} (see \code{\link[RangeShiftR]{Genetics}}).\cr
+#' For each trait, the initial distribution in the population and the mutation parameters are set in \code{\link[RangeShiftR]{KernelTraits}}.\cr
 #'
 #' Further, dispersal kernels can be stage-specific (set \code{StageDep=TRUE}). For this case, inter-individual variability is not implemented.
 #'
@@ -567,10 +565,12 @@ setMethod("show", "TransferParams", function(object){
 #' plotProbs(disp_1, sex = 0, ymax = 0.002)
 #' plotProbs(disp_1, mortality = TRUE)
 #'
-#' # mixed kernel with inter-individual variation
-#' dists_2 <- matrix(c(0,1000,300,2500,500,0.62,0.13,1,3400,860,8000,2800,0.72,0.12), byrow = TRUE, ncol = 7)
-#' disp_2 <- DispersalKernel(Distances = dists_2, SexDep = TRUE, DoubleKernel = TRUE, TraitScaleFactor = c(900,2800,0.14), IndVar = TRUE)
-#' plotProbs(disp_2, xmax = 10000, combinekernels = TRUE)
+#' # sex-dependent mixed kernel with inter-individual variation (the kernel traits are set in KernelTraits())
+#' disp_2 <- DispersalKernel(Distances = NULL, SexDep = TRUE, DoubleKernel = TRUE, IndVar = TRUE)
+#'
+#' # weighted kernel: perception accuracy 0.7, at most 50 kernel proposals per jump
+#' disp_3 <- DispersalKernel(Distances = 2000, PerceptionAcc = 0.7, MaxRejections = 50)
+#' disp_3
 #' @references
 #'         \insertAllCited{}
 #' @return a parameter object of class "DispersalKernel"
@@ -1970,9 +1970,8 @@ setMethod("plotProbs", "SettlementParams", function(x, stage = NULL, sex = NULL,
 #'
 #' The options of inter-individual variability in the various dispersal traits can be enabled by setting \code{IndVar=TRUE} for the respective dispersal phase
 #' module and defining the genetic module to simulate heritability and evolution of traits (\code{\link[RangeShiftR]{Genetics}}).\cr
-#' For each such heritable dispersal trait, this requires to set the mean and standard deviation of the distribution of trait values
-#' in the initial population (instead of a constant value each, as in the case of \code{IndVar=FALSE}),
-#' as well as the \code{TraitScaleFactor} for each heritable trait (see \code{\link[RangeShiftR]{Genetics}} documentaion).\cr
+#' For each such heritable dispersal trait, the distribution of trait values in the initial population and the mutation parameters
+#' are set in the corresponding trait module (e.g. \code{\link[RangeShiftR]{KernelTraits}}) instead of a constant value, as in the case of \code{IndVar=FALSE}.\cr
 #'
 #' Note, however, that not all combinations of sex-/stage-dependencies with inter-individual variability are implemented.\cr
 #'
