@@ -1052,6 +1052,41 @@ bool ReadLandParamsR(Landscape* pLandscape, Rcpp::S4 ParMaster)
 }
 
 //---------------------------------------------------------------------------
+// Weighted dispersal kernel: read the user transfer maps (TransferFile / TransferMatrix of
+// ImportedLandscape), one per landscape (index 0 = initial landscape, i = i-th change).
+// Returns 0 if no maps are given or all maps were read, otherwise the RScore error code.
+int ReadTransferMapsR(Landscape *pLandscape, Rcpp::S4 LandParamsR)
+{
+	const char* msgs[] = { "", "file cannot be opened", "invalid raster header",
+		"extent differs from the landscape", "resolution differs from the landscape",
+		"origin differs from the landscape", "value outside [0,1]", "too few values" };
+	int code = 0;
+	if (threadsafe) {
+		Rcpp::List tmatrices = Rcpp::as<Rcpp::List>(LandParamsR.slot("TransferMatrix"));
+		for (int i = 0; i < tmatrices.size() && code == 0; i++) {
+			code = pLandscape->readTransferMap((short)i, Rcpp::as<Rcpp::NumericMatrix>(tmatrices[i]));
+			if (code != 0)
+				Rcpp::Rcout << "Error reading TransferMatrix #" << i + 1 << ": "
+					<< (code > 0 && code < 8 ? msgs[code] : "unknown error") << endl;
+		}
+	}
+	else {
+		if (LandParamsR.slot("TransferFile") == R_NilValue) return 0;
+		Rcpp::StringVector tfiles = Rcpp::as<Rcpp::StringVector>(LandParamsR.slot("TransferFile"));
+		for (int i = 0; i < tfiles.size() && code == 0; i++) {
+			const string fname = paramsSim->getDir(1) + Rcpp::as<string>(tfiles(i));
+			code = pLandscape->readTransferMap((short)i, fname);
+			if (code != 0)
+				Rcpp::Rcout << "Error reading transfer map " << fname << ": "
+					<< (code > 0 && code < 8 ? msgs[code] : "unknown error") << endl;
+		}
+	}
+	if (code == 0 && pLandscape->hasTransferMaps())
+		Rcpp::Rcout << "ReadTransferMapsR(): transfer maps read successfully" << endl;
+	return code;
+}
+
+//---------------------------------------------------------------------------
 
 int ReadDynLandR(Landscape *pLandscape, Rcpp::S4 LandParamsR)
 {
@@ -2363,7 +2398,7 @@ int ReadTransferR(Landscape* pLandscape, Rcpp::S4 ParMaster)
 			}
 			trfrPerceptionRules prules;
 			prules.maxRejections = Rcpp::as<int>(TransParamsR.slot("MaxRejections"));
-			prules.transferFile = false; // transfer maps are not implemented yet
+			prules.transferFile = pLandscape->hasTransferMaps(); // TransferFile / TransferMatrix given
 			pSpecies->setPerceptionRules(prules);
 		}
 
@@ -5563,6 +5598,11 @@ Rcpp::List RunBatchR(int nSimuls, int nLandscapes, Rcpp::S4 ParMaster)
                         if(landtype == 0) {
                             pLandscape->updateHabitatIndices();
                         }
+                        // weighted kernel: user transfer maps
+                        if(landOK && ReadTransferMapsR(pLandscape, LandParamsR) != 0) {
+                            Rcpp::Rcout << endl << "Error reading transfer maps - aborting" << endl;
+                            landOK = false;
+                        }
                         // species distribution
                         if(paramsLand.spDist) { // read initial species distribution
                             // WILL NEED TO BE CHANGED FOR MULTIPLE SPECIES ...
@@ -5625,6 +5665,12 @@ Rcpp::List RunBatchR(int nSimuls, int nLandscapes, Rcpp::S4 ParMaster)
 				}
 				if(landtype == 0) {
 					pLandscape->updateHabitatIndices();
+				}
+				// weighted kernel: user transfer maps
+				if(landOK && ReadTransferMapsR(pLandscape, LandParamsR) != 0) {
+					rsLog << "Landscape," << land_nr << ",ERROR,TRANSFER MAP" << endl;
+					Rcpp::Rcout << endl << "Error reading transfer maps - aborting" << endl;
+					landOK = false;
 				}
 #if RSDEBUG
 				landParams tempLand = pLandscape->getLandParams();

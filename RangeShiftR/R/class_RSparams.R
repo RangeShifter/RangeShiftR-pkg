@@ -249,6 +249,13 @@ setValidity("RSparams", function(object) {
             }
         }
     }
+    ## Transfer maps of the weighted dispersal kernel (ImportedLandscape)
+    if (class(object@land)[1] == "ImportedLandscape") {
+        if ((length(object@land@TransferFile) > 0 || length(object@land@TransferMatrix) > 0) &&
+            class(object@dispersal@Transfer)[1] != "DispersalKernel") {
+            msg <- c(msg, "ImportedLandscape(): TransferFile / TransferMatrix can only be used with a DispersalKernel transfer!")
+        }
+    }
     ## Transfer / DispersalKernel:
     # check StageDep and SexDep
     dim_ok = TRUE

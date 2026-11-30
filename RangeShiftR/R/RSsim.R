@@ -152,6 +152,15 @@ RSsim <- function(batchnum = 1L,
     if (!is.null(args$management))  s <- s + management
     if (!is.null(args$init))  s <- s + init
     # check validity
-    if(validObject(s)) return(s)
+    if(validObject(s)) {
+        # transfer maps are only used by the weighted kernel (PerceptionAcc > 0)
+        if (class(s@land)[1] == "ImportedLandscape" && class(s@dispersal@Transfer)[1] == "DispersalKernel" &&
+            (length(s@land@TransferFile) > 0 || length(s@land@TransferMatrix) > 0)) {
+            pa <- as.matrix(s@dispersal@Transfer@PerceptionAcc)
+            if (all(pa[, ncol(pa)] == 0))
+                warning("RSsim(): TransferFile / TransferMatrix", warn_msg_ignored, "since PerceptionAcc = 0 (unweighted kernel).", call. = FALSE)
+        }
+        return(s)
+    }
     else return(NULL)
 }

@@ -15,6 +15,8 @@ ImportedLandscape(LandscapeFile,
                  PatchMatrix =  list(),
                  CostsFile =  NULL,
                  CostsMatrix = list(),
+                 TransferFile = NULL,
+                 TransferMatrix = list(),
                  DynamicLandYears = 0,
                  SpDistFile = NULL,
                  SpDistMatrix = list(),
@@ -53,6 +55,11 @@ If \code{HabPercent=TRUE}: \code{K_or_DensDep} is interpreted as the maximum \co
 
 \item{CostsMatrix}{List of matrices of the SMS cost raster(s); contains each cells' SMS cost.}
 
+\item{TransferFile}{Filename(s) of the transfer map(s) for the weighted dispersal kernel which shall be imported, default is \code{NULL}.
+Only used with a \code{\link[RangeShiftR]{DispersalKernel}} with \code{PerceptionAcc} \eqn{> 0}. See the Details.}
+
+\item{TransferMatrix}{List of matrices of the transfer raster(s) for the weighted dispersal kernel; contains each cells' transfer value in \eqn{[0,1]}.}
+
 \item{DynamicLandYears}{Integer vector indicating the years of landscape changes. For a non-dynamic landscape its only entry is \eqn{0} (default).
 For a dynamic landscape, \code{DynamicLandYears} lists the years in which the corresponding habitat maps in \code{LandscapeFile} and - if applicable - their respective patch and/or costs
 maps (in \code{PatchFile},\code{CostsFile}) are loaded and used in the simulation. Years are numbered from \eqn{0} to \code{Years}\eqn{-1} (see \code{\link{Simulation}}); maps for years \eqn{\ge} \code{Years} are not used (with a warning). More details below.}
@@ -89,6 +96,7 @@ For a dynamic landscape, the year in which each landscape is loaded has to be pr
 Other, optional input maps are:\cr
 - Patch map(s) to define habitat patches - as filenames or matrices,\cr
 - SMS cost map(s) to define landscape resistance to - as filenames or matrices,\cr
+- transfer map(s) for the weighted dispersal kernel - as filenames or matrices,\cr
 - a distribution map to define an initial species distribution - as filenames or matrices, \cr
 - demographic scaling layers - as filenames or matrices.
 }
@@ -128,6 +136,12 @@ Only used if the simulation is run with \code{\link[RangeShiftR]{SMS}} as its tr
 In this case, the specified raster \code{CostsFile} / \code{CostsMatrix} has to match the landscape raster in extent, coordinates and resolution, and each cell contains a cost value, with the minimal possible cost being \eqn{1}.
 Importing a cost layer is the only option when the landscape comprises habitat coverage or quality.
 
+\emph{Transfer layer} \cr
+Only used with a \code{\link[RangeShiftR]{DispersalKernel}} whose perception accuracy \code{PerceptionAcc} is larger than zero (weighted dispersal kernel).
+By default, the transfer values of the weighted kernel are derived from the habitat map. Alternatively, a transfer raster \code{TransferFile} / \code{TransferMatrix}
+can be given, which must match the landscape raster in extent, coordinates and resolution. Each cell contains a transfer value between \eqn{0} (never preferred)
+and \eqn{1} (most preferred); no-data cells (or \code{NA} in a matrix) are treated as transfer value \eqn{0}. For a dynamic landscape, one transfer map must be given for each element of \code{DynamicLandYears}.
+
 \emph{Initial distribution} \cr
 A \emph{species distribution map} can be overlaid on top of the habitat map and can be used to define an initial distribution. The map or raster matrix is provided through \code{SpDistFile} / \code{SpDistMatrix} and must be aligned with the landscape map. The extent of the map does not have to be necessarily
 the same as the landscape. The resolution can be the same or coarser, provided that it is a multiple of the landscape resolution. For example, if the landscape cell size is \eqn{250m}, the species distribution can be at the resolution of \eqn{250m}, \eqn{500m}, \eqn{750m}, \eqn{1000m} etc.
@@ -160,7 +174,7 @@ is the new patch number).
    \item Instead of a single original patch, define two (or more) distinct but adjacent patches in the original landscape, so that they each retain their own populations when they become separated by the landscape change.
 }
 
-A dynamic landscape can be specified using the slots \code{LandscapeFile} / \code{LandscapeMatrix} (, \code{PatchFile} / \code{PatchMatrix}, \code{CostsFile}) / \code{CostsMatrix} and \code{DynamicLandYears}.
+A dynamic landscape can be specified using the slots \code{LandscapeFile} / \code{LandscapeMatrix} (, \code{PatchFile} / \code{PatchMatrix}, \code{CostsFile}) / \code{CostsMatrix}, \code{TransferFile} / \code{TransferMatrix}) and \code{DynamicLandYears}.
 \code{LandscapeFile} (and \code{PatchFile}, \code{CostsFile}) take a character vector with the file names of the maps to be loaded.
 \code{LandscapeMatrix} (and \code{PatchMatrix}, \code{CostsMatrix}) take a list with the matrices representing the raster maps to be used.
 

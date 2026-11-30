@@ -300,6 +300,7 @@ setMethod("show", "ArtificialLandscape", function(object){
 #' Other, optional input maps are:\cr
 #' - Patch map(s) to define habitat patches - as filenames or matrices,\cr
 #' - SMS cost map(s) to define landscape resistance to - as filenames or matrices,\cr
+#' - transfer map(s) for the weighted dispersal kernel - as filenames or matrices,\cr
 #' - a distribution map to define an initial species distribution - as filenames or matrices, \cr
 #' - demographic scaling layers - as filenames or matrices.
 #'
@@ -313,6 +314,8 @@ setMethod("show", "ArtificialLandscape", function(object){
 #'                  PatchMatrix =  list(),
 #'                  CostsFile =  NULL,
 #'                  CostsMatrix = list(),
+#'                  TransferFile = NULL,
+#'                  TransferMatrix = list(),
 #'                  DynamicLandYears = 0,
 #'                  SpDistFile = NULL,
 #'                  SpDistMatrix = list(),
@@ -338,6 +341,9 @@ setMethod("show", "ArtificialLandscape", function(object){
 #' @param PatchMatrix List of matrices of the patch raster(s); contains each cells' patch index.
 #' @param CostsFile Filename(s) of the SMS cost map(s) which shall be imported, default is \code{NULL}.
 #' @param CostsMatrix List of matrices of the SMS cost raster(s); contains each cells' SMS cost.
+#' @param TransferFile Filename(s) of the transfer map(s) for the weighted dispersal kernel which shall be imported, default is \code{NULL}.
+#' Only used with a \code{\link[RangeShiftR]{DispersalKernel}} with \code{PerceptionAcc} \eqn{> 0}. See the Details.
+#' @param TransferMatrix List of matrices of the transfer raster(s) for the weighted dispersal kernel; contains each cells' transfer value in \eqn{[0,1]}.
 #' @param DynamicLandYears Integer vector indicating the years of landscape changes. For a non-dynamic landscape its only entry is \eqn{0} (default).
 #' For a dynamic landscape, \code{DynamicLandYears} lists the years in which the corresponding habitat maps in \code{LandscapeFile} and - if applicable - their respective patch and/or costs
 #' maps (in \code{PatchFile},\code{CostsFile}) are loaded and used in the simulation. Years are numbered from \eqn{0} to \code{Years}\eqn{-1} (see \code{\link{Simulation}}); maps for years \eqn{\ge} \code{Years} are not used (with a warning). More details below.
@@ -391,6 +397,12 @@ setMethod("show", "ArtificialLandscape", function(object){
 #' In this case, the specified raster \code{CostsFile} / \code{CostsMatrix} has to match the landscape raster in extent, coordinates and resolution, and each cell contains a cost value, with the minimal possible cost being \eqn{1}.
 #' Importing a cost layer is the only option when the landscape comprises habitat coverage or quality.
 #'
+#' \emph{Transfer layer} \cr
+#' Only used with a \code{\link[RangeShiftR]{DispersalKernel}} whose perception accuracy \code{PerceptionAcc} is larger than zero (weighted dispersal kernel).
+#' By default, the transfer values of the weighted kernel are derived from the habitat map. Alternatively, a transfer raster \code{TransferFile} / \code{TransferMatrix}
+#' can be given, which must match the landscape raster in extent, coordinates and resolution. Each cell contains a transfer value between \eqn{0} (never preferred)
+#' and \eqn{1} (most preferred); no-data cells (or \code{NA} in a matrix) are treated as transfer value \eqn{0}. For a dynamic landscape, one transfer map must be given for each element of \code{DynamicLandYears}.
+#'
 #' \emph{Initial distribution} \cr
 #' A \emph{species distribution map} can be overlaid on top of the habitat map and can be used to define an initial distribution. The map or raster matrix is provided through \code{SpDistFile} / \code{SpDistMatrix} and must be aligned with the landscape map. The extent of the map does not have to be necessarily
 #' the same as the landscape. The resolution can be the same or coarser, provided that it is a multiple of the landscape resolution. For example, if the landscape cell size is \eqn{250m}, the species distribution can be at the resolution of \eqn{250m}, \eqn{500m}, \eqn{750m}, \eqn{1000m} etc.
@@ -423,7 +435,7 @@ setMethod("show", "ArtificialLandscape", function(object){
 #'    \item Instead of a single original patch, define two (or more) distinct but adjacent patches in the original landscape, so that they each retain their own populations when they become separated by the landscape change.
 #' }
 #'
-#' A dynamic landscape can be specified using the slots \code{LandscapeFile} / \code{LandscapeMatrix} (, \code{PatchFile} / \code{PatchMatrix}, \code{CostsFile}) / \code{CostsMatrix} and \code{DynamicLandYears}.
+#' A dynamic landscape can be specified using the slots \code{LandscapeFile} / \code{LandscapeMatrix} (, \code{PatchFile} / \code{PatchMatrix}, \code{CostsFile}) / \code{CostsMatrix}, \code{TransferFile} / \code{TransferMatrix}) and \code{DynamicLandYears}.
 #' \code{LandscapeFile} (and \code{PatchFile}, \code{CostsFile}) take a character vector with the file names of the maps to be loaded.
 #' \code{LandscapeMatrix} (and \code{PatchMatrix}, \code{CostsMatrix}) take a list with the matrices representing the raster maps to be used.
 #'
@@ -447,6 +459,8 @@ ImportedLandscape <- setClass("ImportedLandscape", slots = c(LandscapeFile = "ch
                                                              PatchMatrix = "list",
                                                              CostsFile = "ANY",
                                                              CostsMatrix = "list",
+                                                             TransferFile = "ANY",
+                                                             TransferMatrix = "list",
                                                              SpDistFile = "ANY",         # sets the speciesdist -switch in class ControlParams when added
                                                              SpDistMatrix = "list",
                                                              SpDistResolution = "integer_OR_numeric",
@@ -465,6 +479,8 @@ ImportedLandscape <- setClass("ImportedLandscape", slots = c(LandscapeFile = "ch
                                                  PatchMatrix = list(),
                                                  CostsFile = NULL,
                                                  CostsMatrix = list(),
+                                                 TransferFile = NULL,
+                                                 TransferMatrix = list(),
                                                  SpDistFile = NULL,
                                                  SpDistMatrix = list(),
                                                  #SpDistResolution,
@@ -606,6 +622,39 @@ setValidity("ImportedLandscape", function(object) {
                 else{
                     if( (any(sapply(object@CostsMatrix, ncol) != land_ncol)) || (any(sapply(object@CostsMatrix, nrow) != land_nrow)) ){
                         msg <- c(msg, "All elements of CostsMatrix list must have the same ncol and nrow as the LandscapeMatrix list")
+                    }
+                }
+            }
+        }
+    }
+
+    # transfer maps of the weighted dispersal kernel: like the SMS costs, one map per landscape
+    if(length(object@LandscapeFile) > 0) {
+        if(length(object@TransferMatrix) > 0) {
+            msg <- c(msg, "If LandscapeFile is given, you must provide all landscape inputs as files. TransferMatrix must be an empty list!")
+        }
+        if(length(object@TransferFile) > 0) {
+            if (!is.character(object@TransferFile) || anyNA(object@TransferFile) || length(object@TransferFile)!=length(object@LandscapeFile)) {
+                msg <- c(msg, "If transfer maps are given, TransferFile must be a character vector of the same length as LandscapeFile!")
+            }
+        }
+    } else{
+        if(length(object@TransferFile) > 0) {
+            msg <- c(msg, "If LandscapeMatrix is given, you must provide all landscape inputs as matrices. TransferFile must be NULL!")
+        }
+        if(length(object@TransferMatrix) > 0) {
+            if (length(object@TransferMatrix)!=length(object@LandscapeMatrix)) {
+                msg <- c(msg, "If transfer maps are given, TransferMatrix must be the same length as LandscapeMatrix!")
+            } else{
+                if(!all(sapply(object@TransferMatrix, function(m) is.matrix(m) && (is.numeric(m) || all(is.na(m)))))){
+                    msg <- c(msg, "All elements of TransferMatrix list must be numeric matrices.")
+                }
+                else{
+                    if( (any(sapply(object@TransferMatrix, ncol) != land_ncol)) || (any(sapply(object@TransferMatrix, nrow) != land_nrow)) ){
+                        msg <- c(msg, "All elements of TransferMatrix list must have the same ncol and nrow as the LandscapeMatrix list")
+                    }
+                    if(any(sapply(object@TransferMatrix, function(m) any(!is.na(m) & (m < 0 | m > 1))))){
+                        msg <- c(msg, "TransferMatrix must contain transfer values in the closed interval [0,1] (or NA for no-data cells)!")
                     }
                 }
             }
@@ -874,6 +923,15 @@ setMethod("show", "ImportedLandscape", function(object){
     }
     if(length(object@CostsMatrix)>0) {
         cat("   SMS costs imported from matrix\n")
+    }
+    if (!is.null(object@TransferFile[1])) {
+        cat("   Transfer values (weighted kernel) imported from file \n")
+        if(length(object@DynamicLandYears)==1) {
+            cat(paste(object@TransferFile),"\n")
+        }
+    }
+    if(length(object@TransferMatrix)>0) {
+        cat("   Transfer values (weighted kernel) imported from matrix\n")
     }
     cat ("   Resolution      :", paste(object@Resolution),"\n")
     if(length(object@DynamicLandYears)>1) {
