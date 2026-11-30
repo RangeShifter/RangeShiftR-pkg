@@ -413,7 +413,7 @@ setMethod("ColonisationStats", "RSparams", function(x, y = getwd(), years = nume
                             # non-dynamic landscape
                             if(length(x@land@LandscapeFile)==1){
 
-                                patch_r <- try(terra::rast(paste0(dirpath, "Inputs/", x@land@PatchFile)))
+                                patch_r <- try(terra::rast(paste0(y, "Inputs/", x@land@PatchFile)))
                                 if( class(patch_r) == "try-error" ) warning("ColonisationStats(): Couldn't read patch raster file ", x@land@PatchFile , call. = FALSE)
 
                                 if( class(pop_df) == "data.frame" & class(patch_r) == "SpatRaster" ) res <- ColonisationStats(pop_df,patch_r,years)
@@ -425,14 +425,14 @@ setMethod("ColonisationStats", "RSparams", function(x, y = getwd(), years = nume
                                 # rasters for occ_prob output
                                 for(year in years){
                                     current <- which(x@land@DynamicLandYears == max(x@land@DynamicLandYears[x@land@DynamicLandYears<=year]) )
-                                    patch_curr <- try(terra::rast(paste0(dirpath, "Inputs/", x@land@PatchFile[current])))
+                                    patch_curr <- try(terra::rast(paste0(y, "Inputs/", x@land@PatchFile[current])))
                                     if ( class(patch_curr) == "try-error" ) warning("ColonisationStats(): Couldn't read patch raster file nr ", current , " for this simulation.", call. = FALSE)
                                     else patch_r <- c(patch_r, patch_curr)
                                 }
                                 # rasters for col_time output
                                 year <- max(pop_df$Year)
                                 current <- which(x@land@DynamicLandYears == max(x@land@DynamicLandYears[x@land@DynamicLandYears<=year]) )
-                                patch_curr <- try(terra::rast(paste0(dirpath, "Inputs/", x@land@PatchFile[current])))
+                                patch_curr <- try(terra::rast(paste0(y, "Inputs/", x@land@PatchFile[current])))
                                 if ( class(patch_curr) == "try-error" ) warning("ColonisationStats(): Couldn't read patch raster file nr ", current , " for this simulation.", call. = FALSE)
                                 else patch_r <- c(patch_r , patch_curr)
 
@@ -440,7 +440,7 @@ setMethod("ColonisationStats", "RSparams", function(x, y = getwd(), years = nume
                             }
                         }else{
                             # for cell-based model, read only main habitat maps to use as raster template
-                            patch_r <- try(terra::rast(paste0(dirpath, "Inputs/", x@land@LandscapeFile[1])))
+                            patch_r <- try(terra::rast(paste0(y, "Inputs/", x@land@LandscapeFile[1])))
                             if ( class(patch_r) == "try-error" ) warning("ColonisationStats(): Couldn't read patch raster file nr ", current , " for this simulation.", call. = FALSE)
                             if(class(pop_df) == "data.frame" & class(patch_r) == "SpatRaster" ) res <- ColonisationStats(pop_df,patch_r,years)
                         }
