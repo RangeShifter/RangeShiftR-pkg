@@ -91,6 +91,7 @@ bool threadsafe;
 bool spatial_demography;
 
 rasterdata landraster,patchraster,spdistraster,costsraster,demograster;
+bool transferMapError = false; // weighted kernel: error in a transfer map -> R error after clean-up
 
 string name_landscape, name_patch, name_sp_dist, name_costfile;
 short nDSlayer=gMaxNbLayers;
@@ -148,6 +149,7 @@ Rcpp::List BatchMainR(std::string dirpath, Rcpp::S4 ParMaster)
 	paramsStoch = new paramStoch;
 	paramsInit = new paramInit;
     paramsSim = new paramSim(dirpath);
+	transferMapError = false;
 
 	// set up working directory and log file names
     // paramsSim->setDir(dirpath);
@@ -437,7 +439,14 @@ Rcpp::List BatchMainR(std::string dirpath, Rcpp::S4 ParMaster)
 	delete paramsSim;
 	delete pSpecies;
     delete pManagement;
+    pManagement = NULL; // RunBatchR() does not delete it when the landscape fails; avoids a double delete in the next run
 	delete pRandom;
+
+	// weighted kernel: a faulty transfer map aborts the run with an R error
+	if(transferMapError) {
+		transferMapError = false;
+		Rcpp::stop("Error in transfer map(s) of the weighted dispersal kernel (TransferFile / TransferMatrix) - simulation aborted. See the messages above.");
+	}
 
 	t1 = time(0);
 	Rcpp::Rcout << endl << "***** Elapsed time: " << t1 - t0 << " seconds" << endl << endl;
@@ -1034,6 +1043,37 @@ bool ReadLandParamsR(Landscape* pLandscape, Rcpp::S4 ParMaster)
 				}
 			}
 		}
+            // weighted kernel: check the headers of the transfer maps before the landscape is read
+            if(LandParamsR.slot("TransferFile") != R_NilValue) {
+                Rcpp::StringVector transfermaps = Rcpp::as<Rcpp::StringVector>(LandParamsR.slot("TransferFile"));
+                rasterdata transferraster;
+                ftype = "TransferFile";
+                for(int i = 0; i < transfermaps.size(); i++) {
+                    fname = indir + Rcpp::as<string>(transfermaps(i));
+                    transferraster = ParseRasterHead(fname);
+                    if(transferraster.ok) {
+                        if(transferraster.cellsize != landraster.cellsize) {
+                            Rcpp::Rcout << msgresol0 << ftype << " " << fname << msghdrs1 << endl;
+                            errors++; transferMapError = true;
+                        } else if(transferraster.ncols != landraster.ncols || transferraster.nrows != landraster.nrows) {
+                            Rcpp::Rcout << "*** Extent of " << ftype << " " << fname << msghdrs1 << endl;
+                            errors++; transferMapError = true;
+                        } else if((int)transferraster.xllcorner != (int)landraster.xllcorner ||
+                                  (int)transferraster.yllcorner != (int)landraster.yllcorner) {
+                            Rcpp::Rcout << "*** Origin co-ordinates of " << ftype << " " << fname << msghdrs1 << endl;
+                            errors++; transferMapError = true;
+                        } else {
+                            Rcpp::Rcout << ftype << " headers OK: " << fname << endl;
+                        }
+                    } else {
+                        errors++; transferMapError = true;
+                        if(transferraster.errors == -111)
+                            OpenErrorR(ftype, fname);
+                        else
+                            FormatErrorR(fname, transferraster.errors);
+                    }
+                }
+            }
         } // end else (not threadsafe)
 
     } // end else (imported raster map)
@@ -1081,7 +1121,8 @@ int ReadTransferMapsR(Landscape *pLandscape, Rcpp::S4 LandParamsR)
 					<< (code > 0 && code < 8 ? msgs[code] : "unknown error") << endl;
 		}
 	}
-	if (code == 0 && pLandscape->hasTransferMaps())
+	if (code != 0) transferMapError = true;
+	else if (pLandscape->hasTransferMaps())
 		Rcpp::Rcout << "ReadTransferMapsR(): transfer maps read successfully" << endl;
 	return code;
 }
@@ -5910,6 +5951,12 @@ Rcpp::List RunBatchR(int nSimuls, int nLandscapes, Rcpp::S4 ParMaster)
 		} // end of landOK condition
 
 	} // end of nLandscapes loop
+
+	// a landscape that failed to load is not deleted inside the loop
+	if (pLandscape != NULL) {
+		delete pLandscape;
+		pLandscape = NULL;
+	}
 
 // Write performance data to log file
     if(!threadsafe){
