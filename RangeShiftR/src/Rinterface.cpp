@@ -516,6 +516,12 @@ bool ReadLandParamsR(Landscape* pLandscape, Rcpp::S4 ParMaster)
 			ppGenLand.minPct = 1;
 			ppGenLand.maxPct = 100;
 		}
+		// continuous landscape: minPct/maxPct are proportions in (0,1] in R, but RScore
+		// (like the batch version) expects percentages in (0,100]
+		if(ppGenLand.continuous) {
+			ppGenLand.minPct *= 100.0f;
+			ppGenLand.maxPct *= 100.0f;
+		}
 	} else { // imported raster map
 
 		ppLand.landNum = Rcpp::as<int>(LandParamsR.slot("LandNum"));
@@ -1718,12 +1724,18 @@ int ReadParametersR(Landscape* pLandscape, Rcpp::S4 ParMaster)
 
 	float k;
 	if(landtype == 9) { // artificial landscape
-		// only one value of K is read, but the first 'habitat' is the matrix where K = 0
-		pSpecies->createHabK(2);
 		k = Rcpp::as<float>(LandParamsR.slot("K_or_DensDep"));
 		k *= ((double)(pow(paramsLand.resol, double(2)))) / 10000.0;
-		pSpecies->setHabK(0,0);
-		pSpecies->setHabK(1,k);
+		if(Rcpp::as<bool>(LandParamsR.slot("continuous"))) {
+			// habitat quality: K = habK[0] * quality / 100 (as in the batch version)
+			pSpecies->createHabK(1);
+			pSpecies->setHabK(0,k);
+		} else {
+			// only one value of K is read, but the first 'habitat' is the matrix where K = 0
+			pSpecies->createHabK(2);
+			pSpecies->setHabK(0,0);
+			pSpecies->setHabK(1,k);
+		}
 	} else {
 		pSpecies->createHabK(paramsLand.nHabMax);
 		Rcpp::NumericVector k_vec;
