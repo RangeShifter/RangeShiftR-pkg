@@ -8,6 +8,9 @@
 #include "../Cell.h"
 #include <cmath>
 #include <limits>
+#include <cstdio>
+#include <fstream>
+#include <string>
 
 // Species with one stage, no stage/sex dependence, constant transfer mortality 0
 static void setUpKernelSpeciesWK(Species& sp, const float meanDist, const int resol) {
@@ -67,7 +70,7 @@ void testPerceptionParameters() {
 	assert(throwsInvalidArgument([] { Species s; trfrPerceptionParams q; q.perceptionAcc = 1.1f; s.setSpPerception(0, 0, q); }));
 	assert(throwsInvalidArgument([] { Species s; trfrPerceptionParams q; q.perceptionAcc = std::numeric_limits<float>::quiet_NaN(); s.setSpPerception(0, 0, q); }));
 	assert(throwsInvalidArgument([] { Species s; trfrPerceptionRules q; q.maxRejections = 0; s.setPerceptionRules(q); }));
-	assert(throwsInvalidArgument([] { Species s; trfrPerceptionRules q; q.transferFile = true; s.setPerceptionRules(q); }));
+	assert(!throwsInvalidArgument([] { Species s; trfrPerceptionRules q; q.transferFile = true; s.setPerceptionRules(q); }));
 	r.maxRejections = 20;
 	sp.setPerceptionRules(r);
 	assert(sp.getPerceptionRules().maxRejections == 20);
@@ -159,7 +162,19 @@ void testAttemptCap() {
 
 // A4: direction of dispersal in a landscape with an unsuitable west half (T = 0)
 // and a suitable east half (T = 1); returns the share of landings in the east half
-static double eastShare(const float aS, long& nWest, long& nFallback, const int nInds) {
+// write an ASCII transfer map (rows from north to south) for the tests
+static std::string writeTransferMap(const std::string& name, const int ncols, const int nrows,
+	const int cellsize, const std::string& values, const int xll = 0, const char* key = "ncols") {
+	const std::string fname = "testWK_" + name + ".asc";
+	std::ofstream f(fname.c_str());
+	f << key << " " << ncols << "\nnrows " << nrows << "\nxllcorner " << xll << "\nyllcorner 0\n"
+		<< "cellsize " << cellsize << "\nNODATA_value -9\n" << values;
+	return fname;
+}
+
+// useMap: all cells are habitat 1 and the transfer values come from a transfer map
+static double eastShare(const float aS, long& nWest, long& nFallback, const int nInds,
+	const bool useMap = false) {
 	const int dim = 21, centre = 10;
 	landParams ls_params = createDefaultLandParams(dim);
 	Landscape ls;
@@ -167,7 +182,17 @@ static double eastShare(const float aS, long& nWest, long& nFallback, const int 
 	ls.setCellArray();
 	for (int x = 0; x < dim; x++)
 		for (int y = 0; y < dim; y++)
-			ls.addCellToLand(new Cell(x, y, nullptr, x >= centre ? 1 : 0));
+			ls.addCellToLand(new Cell(x, y, nullptr, (useMap || x >= centre) ? 1 : 0));
+	if (useMap) { // T = 0 in the west half, 1 in the east half
+		std::string vals;
+		for (int y = 0; y < dim; y++) {
+			for (int x = 0; x < dim; x++) vals += (x >= centre) ? "1 " : "0 ";
+			vals += "\n";
+		}
+		const std::string fname = writeTransferMap("halves", dim, dim, ls_params.resol, vals);
+		assert(ls.readTransferMap(0, fname) == 0);
+		std::remove(fname.c_str());
+	}
 
 	Species sp;
 	sp.createHabK(2);
@@ -177,6 +202,11 @@ static double eastShare(const float aS, long& nWest, long& nFallback, const int 
 	trfrPerceptionParams p;
 	p.perceptionAcc = aS;
 	sp.setSpPerception(0, 0, p);
+	if (useMap) {
+		trfrPerceptionRules r;
+		r.transferFile = true;
+		sp.setPerceptionRules(r);
+	}
 	ls.allocatePatches(&sp);
 	ls.updateCarryingCapacity(&sp, 0, 0);
 	sp.updateTransferMax(&ls, 0);
@@ -211,6 +241,83 @@ void testWeightedKernelDirection() {
 	assert(share1 > 0.95);
 	// a_s = 0.5 lies in between
 	assert(shareHalf > share0 + 0.05 && shareHalf < share1);
+
+	// A8: the same with a transfer map on a uniform habitat landscape
+	const double map0 = eastShare(0.0f, nWest, nFallback, n, true);
+	assert(nFallback == 0 && map0 > 0.4 && map0 < 0.7);
+	const double map1 = eastShare(1.0f, nWest, nFallback, n, true);
+	assert(nWest == nFallback);
+	assert(map1 > 0.95);
+}
+
+// A8: reading user transfer maps (ASCII raster)
+void testTransferMaps() {
+	landParams ls_params = createDefaultLandParams(3);
+	Landscape ls;
+	ls.setLandParams(ls_params, true);
+	ls.setCellArray();
+	// cells (0,0), (1,1), (2,2) and (0,2); the others are NoData in the landscape
+	ls.addCellToLand(new Cell(0, 0, nullptr, 1));
+	ls.addCellToLand(new Cell(1, 1, nullptr, 1));
+	ls.addCellToLand(new Cell(2, 2, nullptr, 1));
+	ls.addCellToLand(new Cell(0, 2, nullptr, 1));
+	assert(!ls.hasTransferMaps());
+	assert(ls.getMaxTransfer(0) == 0.0f);
+
+	// first row = north (y = 2); 0.9 lies on a landscape NoData cell and is ignored for T_max;
+	// -9 (NoData) on the landscape cell (0,2) gives T = 0
+	const std::string ok = writeTransferMap("ok", 3, 3, 1, "-9 0.9 0.3\n0 0.5 0\n0.2 0 0\n");
+	assert(ls.readTransferMap(0, ok) == 0);
+	assert(ls.hasTransferMap(0) && ls.hasTransferMaps());
+	assert(!ls.hasTransferMap(1) && !ls.hasTransferMap(-1));
+	assert(std::abs(ls.getTransferValue(ls.findCell(2, 2), 0) - 0.3f) < 1e-6f);
+	assert(std::abs(ls.getTransferValue(ls.findCell(1, 1), 0) - 0.5f) < 1e-6f);
+	assert(std::abs(ls.getTransferValue(ls.findCell(0, 0), 0) - 0.2f) < 1e-6f);
+	assert(ls.getTransferValue(ls.findCell(0, 2), 0) == 0.0f);
+	assert(std::abs(ls.getMaxTransfer(0) - 0.5f) < 1e-6f);
+	assert(ls.getTransferValue(ls.findCell(1, 1), 1) == 0.0f); // no map for index 1
+
+	// a second map for landscape change 2 leaves index 1 empty
+	const std::string ok2 = writeTransferMap("ok2", 3, 3, 1, "1 1 1\n1 1 1\n1 1 1\n");
+	assert(ls.readTransferMap(2, ok2) == 0);
+	assert(!ls.hasTransferMap(1) && ls.hasTransferMap(2));
+	assert(ls.getMaxTransfer(2) == 1.0f);
+
+	// T_max of the species follows the map of the current landscape
+	Species sp;
+	trfrPerceptionRules r;
+	r.transferFile = true;
+	sp.setPerceptionRules(r);
+	sp.updateTransferMax(&ls, 0);
+	assert(std::abs(sp.getTransferMax() - 0.5f) < 1e-6f);
+	sp.updateTransferMax(&ls, 2);
+	assert(sp.getTransferMax() == 1.0f);
+	bool thrown = false;
+	try { sp.updateTransferMax(&ls, 1); }
+	catch (runtime_error&) { thrown = true; }
+	assert(thrown);
+
+	// errors
+	assert(ls.readTransferMap(0, "testWK_missing.asc") == 1);
+	const std::string badKey = writeTransferMap("key", 3, 3, 1, "0 0 0\n0 0 0\n0 0 0\n", 0, "columns");
+	assert(ls.readTransferMap(0, badKey) == 2);
+	const std::string badExt = writeTransferMap("ext", 4, 3, 1, "0 0 0 0\n0 0 0 0\n0 0 0 0\n");
+	assert(ls.readTransferMap(0, badExt) == 3);
+	const std::string badRes = writeTransferMap("res", 3, 3, 10, "0 0 0\n0 0 0\n0 0 0\n");
+	assert(ls.readTransferMap(0, badRes) == 4);
+	const std::string badOrig = writeTransferMap("orig", 3, 3, 1, "0 0 0\n0 0 0\n0 0 0\n", 5);
+	assert(ls.readTransferMap(0, badOrig) == 5);
+	const std::string badVal = writeTransferMap("val", 3, 3, 1, "0 0 0\n0 1.5 0\n0 0 0\n");
+	assert(ls.readTransferMap(0, badVal) == 6);
+	const std::string shortMap = writeTransferMap("short", 3, 3, 1, "0 0 0\n0 0\n");
+	assert(ls.readTransferMap(0, shortMap) == 7);
+	// a failed read keeps the previous map
+	assert(std::abs(ls.getMaxTransfer(0) - 0.5f) < 1e-6f);
+
+	ls.deleteTransferMaps();
+	assert(!ls.hasTransferMaps());
+	for (const std::string& f : { ok, ok2, badKey, badExt, badRes, badOrig, badVal, shortMap })
+		std::remove(f.c_str());
 }
 
 // A4: fallback when no proposal can be accepted, and at the 1000-step safety cap
@@ -292,6 +399,7 @@ void testWeightedKernel() {
 	testPerceptionParameters();
 	testTransferValues();
 	testTransferMax();
+	testTransferMaps();
 	testAttemptCap();
 	testWeightedKernelDirection();
 	testWeightedKernelFallback();

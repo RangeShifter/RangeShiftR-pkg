@@ -358,6 +358,7 @@ void Landscape::resetLand(void) {
 		delete[] cells;
 		cells = 0;
 	}
+	deleteTransferMaps();
 }
 
 void Landscape::setLandParams(landParams ppp, bool batchMode)
@@ -967,6 +968,93 @@ float Landscape::getMaxHabitatQuality(const short landIx) {
 		}
 	}
 	return qmax;
+}
+
+//---------------------------------------------------------------------------
+// Weighted dispersal kernel: user-defined transfer maps
+
+int Landscape::readTransferMap(const short landIx, const std::string& fname) {
+	if (landIx < 0) return 2;
+	std::ifstream tfile(fname.c_str());
+	if (!tfile.is_open()) return 1;
+
+	// header: ncols, nrows, xllcorner, yllcorner, cellsize, NODATA_value
+	std::string key;
+	double ncols, nrows, xll, yll, cellsize, nodata;
+	tfile >> key >> ncols;
+	if (key != "ncols" && key != "NCOLS") return 2;
+	tfile >> key >> nrows >> key >> xll >> key >> yll >> key >> cellsize >> key >> nodata;
+	if (!tfile.good()) return 2;
+	if ((int)ncols != dimX || (int)nrows != dimY) return 3;
+	if ((int)cellsize != resol) return 4;
+	if ((int)xll != (int)minEast || (int)yll != (int)minNorth) return 5;
+
+	std::vector<float> tmap((size_t)dimX * dimY, 0.0f);
+	double v;
+	for (int y = dimY - 1; y >= 0; y--) { // first row in the file is the northernmost
+		for (int x = 0; x < dimX; x++) {
+			if (!(tfile >> v)) return 7;
+			if (v == nodata || std::isnan(v)) continue; // NoData: transfer value 0
+			if (v < 0.0 || v > 1.0) return 6;
+			tmap[(size_t)y * dimX + x] = (float)v;
+		}
+	}
+	if ((size_t)landIx >= transferMaps.size()) transferMaps.resize((size_t)landIx + 1);
+	transferMaps[landIx] = std::move(tmap);
+	return 0;
+}
+
+#if RS_RCPP
+int Landscape::readTransferMap(const short landIx, Rcpp::NumericMatrix tmatrix) {
+	if (landIx < 0) return 2;
+	if (tmatrix.ncol() != dimX || tmatrix.nrow() != dimY) return 3;
+	std::vector<float> tmap((size_t)dimX * dimY, 0.0f);
+	for (int y = dimY - 1; y >= 0; y--) {
+		for (int x = 0; x < dimX; x++) {
+			const double v = tmatrix(dimY - 1 - y, x);
+			if (R_IsNA(v) || std::isnan(v)) continue; // NoData: transfer value 0
+			if (v < 0.0 || v > 1.0) return 6;
+			tmap[(size_t)y * dimX + x] = (float)v;
+		}
+	}
+	if ((size_t)landIx >= transferMaps.size()) transferMaps.resize((size_t)landIx + 1);
+	transferMaps[landIx] = std::move(tmap);
+	return 0;
+}
+#endif
+
+bool Landscape::hasTransferMap(const short landIx) {
+	return landIx >= 0 && (size_t)landIx < transferMaps.size() && !transferMaps[landIx].empty();
+}
+
+bool Landscape::hasTransferMaps(void) {
+	for (const auto& m : transferMaps) if (!m.empty()) return true;
+	return false;
+}
+
+float Landscape::getTransferValue(Cell* pCell, const short landIx) {
+	if (pCell == 0 || !hasTransferMap(landIx)) return 0.0f;
+	const locn loc = pCell->getLocn();
+	if (loc.x < 0 || loc.x >= dimX || loc.y < 0 || loc.y >= dimY) return 0.0f;
+	return transferMaps[landIx][(size_t)loc.y * dimX + loc.x];
+}
+
+float Landscape::getMaxTransfer(const short landIx) {
+	float tmax = 0.0f;
+	if (cells == 0 || !hasTransferMap(landIx)) return tmax;
+	const std::vector<float>& tmap = transferMaps[landIx];
+	for (int y = 0; y < dimY; y++) {
+		for (int x = 0; x < dimX; x++) {
+			if (cells[y][x] != 0 && tmap[(size_t)y * dimX + x] > tmax)
+				tmax = tmap[(size_t)y * dimX + x];
+		}
+	}
+	return tmax;
+}
+
+void Landscape::deleteTransferMaps(void) {
+	transferMaps.clear();
+	transferMaps.shrink_to_fit();
 }
 
 void Landscape::updateDemoScalings(short landIx) {

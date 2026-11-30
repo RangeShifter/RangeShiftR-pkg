@@ -319,6 +319,34 @@ public:
 	float getMaxHabitatQuality( // highest habitat quality (0-100) of all cells (rasterType 2)
 		const short	// landscape change index
 	);
+
+	// Weighted dispersal kernel: user-defined transfer maps (values 0-1), one per landscape
+	// change index (0 = initial landscape). NoData is stored as transfer value 0.
+	// Return 0 on success, otherwise an error code:
+	// 1 file cannot be opened, 2 invalid header, 3 extent differs from the landscape,
+	// 4 resolution differs, 5 origin differs, 6 value outside [0,1], 7 too few values
+	int readTransferMap(
+		const short,		// landscape change index
+		const std::string&	// file name (ASCII raster)
+	);
+#if RS_RCPP
+	int readTransferMap(
+		const short,		// landscape change index
+		Rcpp::NumericMatrix	// transfer matrix (rows from north to south, NA = NoData)
+	);
+#endif
+	bool hasTransferMap(
+		const short		// landscape change index
+	);
+	bool hasTransferMaps(void); // true if at least one transfer map was read
+	float getTransferValue( // transfer value of a cell from the transfer map
+		Cell*,			// pointer to the cell
+		const short		// landscape change index
+	);
+	float getMaxTransfer( // highest transfer value of all landscape cells
+		const short		// landscape change index
+	);
+	void deleteTransferMaps(void);
 	Cell* findCell(
 		int,		// x co-ordinate
 		int			// y co-ordinate
@@ -556,6 +584,9 @@ private:
 	// list of cells in the landscape
 	// cells MUST be loaded in the sequence ascending x within descending y
 	Cell ***cells;
+
+	// weighted kernel: transfer maps per landscape change index, stored as [y * dimX + x]
+	std::vector<std::vector<float>> transferMaps;
 
 	// list of patches in the landscape - can be in any sequence
 	std::vector <Patch*> patches;
