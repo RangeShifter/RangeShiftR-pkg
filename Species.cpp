@@ -774,9 +774,7 @@ void Species::setPerceptionRules(const trfrPerceptionRules r) {
 	if (r.maxRejections < 1)
 		throw invalid_argument("MaxRejections (" + to_string(r.maxRejections)
 			+ ") must be >= 1.");
-	if (r.transferFile) // to be removed when transfer maps are implemented
-		throw invalid_argument("Transfer maps are not implemented yet.");
-	perceptRules = r;
+	perceptRules = r; // transferFile: the maps are checked in updateTransferMax()
 }
 
 trfrPerceptionRules Species::getPerceptionRules(void) { return perceptRules; }
@@ -791,11 +789,17 @@ bool Species::usesPerception(void) {
 // Maximum transfer value T in the current landscape, used for w_max = 1 - a_s (1 - T_max).
 // Any value >= the true maximum gives exact sampling; the true maximum gives the fewest
 // rejections (and fallbacks). Habitat codes / % cover: T is normalised by max K, so T_max = 1
-// (0 if no habitat has K > 0); habitat quality: highest quality in the landscape / 100.
+// (0 if no habitat has K > 0); habitat quality: highest quality in the landscape / 100;
+// transfer map: highest value of the map over all landscape cells.
 // Called once after the landscape is set up and after each landscape change.
 void Species::updateTransferMax(Landscape* pLandscape, const short landIx) {
 	landParams ppLand = pLandscape->getLandParams();
-	if (ppLand.rasterType == 2)
+	if (perceptRules.transferFile) {
+		if (!pLandscape->hasTransferMap(landIx))
+			throw runtime_error("Weighted kernel: no transfer map for landscape " + to_string(landIx) + ".");
+		transferMax = pLandscape->getMaxTransfer(landIx);
+	}
+	else if (ppLand.rasterType == 2)
 		transferMax = pLandscape->getMaxHabitatQuality(landIx) / 100.0f;
 	else
 		transferMax = (getMaxK() > 0.0f) ? 1.0f : 0.0f;

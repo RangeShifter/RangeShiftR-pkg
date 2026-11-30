@@ -888,12 +888,14 @@ int Individual::moveKernel(Landscape* pLandscape, Species* pSpecies, const bool 
 	// kernel) stays fixed for all attempts of this jump
 	short rasterType = 0;
 	int nHab = 0;
+	bool transferMap = false; // transfer values from a user transfer map
 	float wMax = 1.0f;
 	int nEff = 1; // effective attempt cap N_eff
 	if (weighted) {
 		landParams ppLand = pLandscape->getLandParams();
 		rasterType = ppLand.rasterType;
 		nHab = ppLand.nHab;
+		transferMap = pSpecies->getPerceptionRules().transferFile;
 		wMax = 1.0f - aS * (1.0f - pSpecies->getTransferMax());
 		nEff = pSpecies->kernelAttemptCap(meandist);
 	}
@@ -1004,7 +1006,9 @@ int Individual::moveKernel(Landscape* pLandscape, Species* pSpecies, const bool 
 		hasValid = true;
 		nAttempts++;
 		// the natal cell is weighted like any other cell (relevant with the full kernel)
-		const float w = 1.0f - aS * (1.0f - pSpecies->getTransferValue(pCell, landIx, rasterType, nHab));
+		const float t = transferMap ? pLandscape->getTransferValue(pCell, landIx)
+			: pSpecies->getTransferValue(pCell, landIx, rasterType, nHab);
+		const float w = 1.0f - aS * (1.0f - t);
 		if (wMax > 0.0f && pRandom->Random() < w / wMax) accepted = true;
 	} while (!accepted && nAttempts < nEff);
 	if (weighted && !accepted && !fallback && hasValid) fallback = true; // N_eff reached
