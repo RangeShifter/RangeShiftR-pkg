@@ -74,7 +74,7 @@ NULL
 # Show start-up message upon loading the package
 .onAttach <- function(libname, pkgname) {
     packageStartupMessage("RangeshiftR version 3.1.0 (18.11.2026)\n",
-                          "Copyright (C) 2020-2026 Anne-Kathleen Malchow, Greta Bocedi, Stephen C.F. Palmer, Justin M.J. Travis, Jette Wolff, Théo Pannetier, Roslyn Henry, Damaris Zurell\n\n",
+                          "Copyright (C) 2020-2026 Anne-Kathleen Malchow, Greta Bocedi, Stephen C.F. Palmer, Justin M.J. Travis, Jette Wolff, Th\u00e9o Pannetier, Roslyn Henry, Damaris Zurell\n\n",
                           "This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY.\n",
                           "You are welcome to redistribute it and/or modify it under certain conditions;\n",
                           "type 'RangeShiftR_license()' for details.\n")

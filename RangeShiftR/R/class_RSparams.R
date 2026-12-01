@@ -361,7 +361,7 @@ setValidity("RSparams", function(object) {
                 }
                 if (object@dispersal@Transfer@DoubleKernel) {
                     if(any(object@dispersal@Transfer@Distances[,(offset+1):(offset+2)]<resol)){
-                        msg <- c(msg, paste0("Columns ", (offset+1), " and ", (offset+2), " of dispersal kernel traits (Distances) matrix must contain the two mean distance δ1 and δ2, with values >= ", (resol), " (=landscape resolution (unless UseFullKernel=TRUE)) !"))
+                        msg <- c(msg, paste0("Columns ", (offset+1), " and ", (offset+2), " of dispersal kernel traits (Distances) matrix must contain the two mean distance \u03b41 and \u03b42, with values >= ", (resol), " (=landscape resolution (unless UseFullKernel=TRUE)) !"))
                     }
                     if(any(object@dispersal@Transfer@Distances[,(offset+3)]<=0 | object@dispersal@Transfer@Distances[,(offset+3)]>=1)) {
                         msg <- c(msg, paste0("Column ", (offset+3), " of dispersal kernel traits (Distances) matrix must contain the probability p of using kernel 1, with values in the open interval (0,1) !"))
@@ -369,7 +369,7 @@ setValidity("RSparams", function(object) {
                 }
                 else{
                     if(any(object@dispersal@Transfer@Distances[,(offset+1)]<resol)){
-                        msg <- c(msg, paste0("Column ", (offset+1), " of dispersal kernel traits (Distances) matrix must contain the mean distance δ, with values >= ", (resol), " (=landscape resolution (unless UseFullKernel=TRUE)) !"))
+                        msg <- c(msg, paste0("Column ", (offset+1), " of dispersal kernel traits (Distances) matrix must contain the mean distance \u03b4, with values >= ", (resol), " (=landscape resolution (unless UseFullKernel=TRUE)) !"))
                     }
                 }
             }
