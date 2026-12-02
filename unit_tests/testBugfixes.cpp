@@ -353,6 +353,46 @@ namespace {
 	// Ecological plausibility: an individual that waited in the matrix (status 3)
 	// must resume kernel dispersal from its CURRENT location (manual 2.5.3),
 	// not be put back into its natal patch.
+	// SMS perception at the landscape boundary and at no-data cells:
+	// with a reflecting (non-absorbing) boundary, cells that cannot be entered are left
+	// out of the effective cost, so that cells next to the boundary stay reachable;
+	// with an absorbing boundary they are perceived with the absorbing no-data cost
+	void test_sms_perception_at_boundary_and_nodata() {
+		const int dim = 10;
+		landParams lp = makeLandParams(dim, dim);
+		Landscape ls;
+		ls.setLandParams(lp, true);
+		ls.setCellArray();
+		for (int x = 0; x < dim; x++)
+			for (int y = 0; y < dim; y++)
+				if (!(x == 5 && y == 5)) ls.addCellToLand(new Cell(x, y, (Patch*)nullptr, 0)); // (5,5) is no-data
+		Species sp;
+		sp.createHabK(1);
+		sp.setHabK(0, 10.0);
+		sp.createHabCostMort(1);
+		sp.setHabCost(0, 2); // every cell costs 2
+		ls.allocatePatches(&sp);
+		Cell* start = ls.findCell(0, 5);
+		Individual ind(&sp, start, start->getPatch(), 1, 1, 0, 0.0, false, 0);
+
+		for (short prmethod = 1; prmethod <= 3; prmethod++) {
+			// at the western boundary (0,5), PR = 3: the step north perceives x = -1..1,
+			// of which x = -1 lies beyond the boundary
+			array3x3f w = ind.getHabMatrix(&ls, &sp, 0, 5, 3, prmethod, 0, false);
+			assert(std::abs(w.cell[1][2] - 2.0f) < 1e-4f); // north: only the cells inside count
+			assert(std::abs(w.cell[2][1] - 2.0f) < 1e-4f); // east: all inside
+			assert(w.cell[0][1] == 0.0f);                   // west: nothing inside to perceive
+			// next to the no-data cell: from (3,5) the step east perceives x = 4..6, y = 4..6
+			w = ind.getHabMatrix(&ls, &sp, 3, 5, 3, prmethod, 0, false);
+			assert(std::abs(w.cell[2][1] - 2.0f) < 1e-4f);
+		}
+		// absorbing boundary: cells beyond the boundary have the absorbing no-data cost
+		array3x3f w = ind.getHabMatrix(&ls, &sp, 0, 5, 3, 1, 0, true);
+		assert(std::abs(w.cell[1][2] - (3.0f * gAbsorbingNoDataCost + 6.0f * 2.0f) / 9.0f) < 1e-3f);
+		w = ind.getHabMatrix(&ls, &sp, 3, 5, 3, 1, 0, true);
+		assert(std::abs(w.cell[2][1] - (gAbsorbingNoDataCost + 8.0f * 2.0f) / 9.0f) < 1e-3f);
+	}
+
 	void test_kernel_waiting_individual_restarts_from_current_cell() {
 		const int dimX = 31;
 		landParams lp = makeLandParams(dimX, 1);
@@ -665,6 +705,7 @@ namespace {
 			{ "settlement_alpha_can_be_negative", test_settlement_alpha_can_be_negative },
 			{ "neutral_trait_missing_max_throws", test_neutral_trait_missing_max_throws },
 			{ "trait_without_positions_throws", test_trait_without_positions_throws },
+			{ "sms_perception_at_boundary_and_nodata", test_sms_perception_at_boundary_and_nodata },
 			{ "kernel_waiting_individual_restarts_from_current_cell", test_kernel_waiting_individual_restarts_from_current_cell },
 			{ "kernel_waiting_limited_by_max_steps", test_kernel_waiting_limited_by_max_steps },
 			{ "habitat_step_mortality_range", test_habitat_step_mortality_range },

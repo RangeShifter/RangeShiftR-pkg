@@ -1655,8 +1655,11 @@ array3x3f Individual::getHabMatrix(Landscape* pLand, Species* pSpecies,
 			if (x2 != 0 || y2 != 0) { // not central cell (i.e. current cell)
 				for (int x3 = xmin; x3 <= xmax; x3++) {
 					for (int y3 = ymin; y3 <= ymax; y3++) {
-						// cells beyond the landscape boundary are perceived like no-data cells,
-						// whose cost depends on the absorbing option (no longer treated as a torus)
+						// cells beyond the landscape boundary are perceived like no-data cells
+						// (no longer treated as a torus): with an absorbing boundary they have the
+						// absorbing no-data cost; otherwise they cannot be entered and are left out
+						// of the effective cost (reflecting boundary), so that cells close to the
+						// boundary or to no-data cells remain reachable
 						x4 = x + x3;
 						y4 = y + y3;
 						//					if (write_out && (x4 < 0 || y4 < 0)) {
@@ -1665,12 +1668,14 @@ array3x3f Individual::getHabMatrix(Landscape* pLand, Species* pSpecies,
 						//					}
 						if (x4 < 0 || x4 > land.maxX || y4 < 0 || y4 > land.maxY) {
 							// beyond the landscape boundary: treat as a no-data cell
+							if (!absorbing) continue; // reflecting: not perceived
 							cost = nodatacost;
 						}
 						else {
 							// add cost of cell to total PR cost
 							pCell = pLand->findCell(x4, y4);
 							if (pCell == 0) { // no-data cell
+								if (!absorbing) continue; // reflecting: not perceived
 								cost = nodatacost;
 							}
 							else {
